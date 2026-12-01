@@ -228,6 +228,7 @@ from services.proactive_coach import (  # noqa: F401
     run_scheduled_proactive_checkins,
     schedule_proactive_coach,
 )
+from services.proactive_coach import proactive_coach_command as _proactive_coach_command  # noqa: F401
 from services.productivity_parsers import (  # noqa: F401
     _complete_habit,
     _complete_task,
