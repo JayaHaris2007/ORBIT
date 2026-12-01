@@ -57,7 +57,7 @@ const StudySourcesTab = ({
         onError?.('');
         setStatusMsg('');
         try {
-            const pickRes = await learningService.pickLocalFolder(folder?.folder_path || folderInput || null);
+            const pickRes = await learningService.pickFolder(folder?.folder_path || folderInput || null);
             if (pickRes?.cancelled || !pickRes?.folder_path) return;
             setFolderInput(pickRes.folder_path);
             setSyncingFolder(true);
@@ -117,7 +117,7 @@ const StudySourcesTab = ({
     const handleOpenFolder = async () => {
         onError?.('');
         try {
-            await learningService.openFolder(roadmapId);
+            await learningService.openFolderInExplorer(roadmapId);
         } catch (err) {
             onError?.(err.message || 'Could not open folder.');
         }
