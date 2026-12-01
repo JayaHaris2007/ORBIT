@@ -1,6 +1,6 @@
 # Development, testing, coverage, and security audit tools for ORBIT
 pytest>=9.2.0
-pytest-cov>=6.0.0
+pytest-cov>=7.1.0
 pytest-xdist>=3.6.0
 hypothesis>=6.120.0
 httpx>=0.28.1
