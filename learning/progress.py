@@ -613,10 +613,12 @@ def create_topic(
     priority: int = 1,
     status: str = "not_started",
     requires_topic_ids: list[int] | None = None,
+    module: str = "",
 ) -> dict[str, Any]:
     clean_name = name.strip()
     if not clean_name:
         raise ValueError("Topic name cannot be empty.")
+    clean_module = (module or "").strip()[:120]
     prio = max(1, min(3, int(priority)))
     stat = status if status in schema.TOPIC_STATUSES else "not_started"
     req_ids = list(requires_topic_ids or [])
@@ -639,11 +641,12 @@ def create_topic(
         else:
             pos = int(position)
         cursor = connection.execute(
-            "INSERT INTO topics (roadmap_id, name, aliases, description, position, priority, status, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO topics (roadmap_id, name, module, aliases, description, position, priority, status, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 roadmap_id,
                 clean_name,
+                clean_module,
                 json.dumps(aliases or []),
                 description.strip(),
                 pos,
@@ -676,7 +679,7 @@ def update_topic(topic_id: int, **updates: Any) -> dict[str, Any]:
             updates["aliases"] = json.dumps(updates["aliases"])
         fields: list[str] = []
         values: list[Any] = []
-        for field in ("name", "aliases", "description", "position", "priority", "status"):
+        for field in ("name", "module", "aliases", "description", "position", "priority", "status"):
             if field in updates and updates[field] is not None:
                 fields.append(f"{field} = ?")
                 values.append(updates[field])
@@ -928,9 +931,15 @@ def parse_learning_path_input(
     """Extract (roadmap_name, subtopics_list) from pasted headings or command text.
 
     Preserves commas inside single lines of a multi-line list (e.g.
-    ``Structs, Enums & Unions`` or ``static, this, friend & const Members``).
+    ``Structs, Enums & Unions`` or ``static, this, friend & const Members``) and
+    strips command wrappers / conversational filler (e.g. ``create new Learning Path``,
+    ``that all``).
     """
-    detected_name = explicit_name.strip() if explicit_name and explicit_name.strip() else None
+    from . import organizer
+
+    detected_name = (
+        explicit_name.strip() if explicit_name and not organizer.is_junk_roadmap_name(explicit_name) else None
+    )
     if not raw_text or not raw_text.strip():
         return detected_name, []
 
@@ -938,57 +947,35 @@ def parse_learning_path_input(
     if not lines:
         return detected_name, []
 
-    topics: list[str] = []
-
     if len(lines) >= 2:
-        first = lines[0]
-        body_lines = lines
+        structured = organizer.parse_structured_learning_path(raw_text, explicit_name=detected_name)
+        return structured["name"], list(structured["flat_topics"])
+
+    topics: list[str] = []
+    single = lines[0]
+    # Check for "Name: topic1, topic2, topic3" or "... with topics: a, b, c"
+    if ":" in single:
+        left, right = single.split(":", 1)
         for pat in _INTRO_SUBJECT_PATTERNS:
-            m = pat.match(first)
-            if m:
-                subj = m.group("subject").strip(" \"':-")
-                if subj and not detected_name:
-                    detected_name = subj
-                body_lines = lines[1:]
+            m = pat.match(left.strip())
+            if m and not detected_name:
+                cand = m.group("subject").strip(" \"':-")
+                if not organizer.is_junk_roadmap_name(cand):
+                    detected_name = cand
                 break
         else:
-            # If the first line ends with ':' and is short, treat it as the roadmap name
-            if first.endswith(":") and len(first) <= 60:
-                cand = first[:-1].strip()
-                if cand and not detected_name:
-                    detected_name = cand
-                body_lines = lines[1:]
-
-        for ln in body_lines:
-            # Skip trailing instructions like "i need like if i give input..."
-            if len(ln) > 75 and re.search(
-                r"\b(?:i\s+need|automatically|sub\s*topics|learning\s+path)\b", ln, re.IGNORECASE
-            ):
-                continue
-            item = _clean_subtopic_line(ln)
-            if item:
-                topics.append(item)
+            if not detected_name and len(left.strip()) <= 50 and not organizer.is_junk_roadmap_name(left):
+                detected_name = left.strip()
+        parts = [p for p in re.split(r"\s*[;,]\s*", right) if p.strip()]
     else:
-        single = lines[0]
-        # Check for "Name: topic1, topic2, topic3" or "... with topics: a, b, c"
-        if ":" in single:
-            left, right = single.split(":", 1)
-            for pat in _INTRO_SUBJECT_PATTERNS:
-                m = pat.match(left.strip())
-                if m and not detected_name:
-                    detected_name = m.group("subject").strip(" \"':-")
-                    break
-            else:
-                if not detected_name and len(left.strip()) <= 50:
-                    detected_name = left.strip()
-            parts = [p for p in re.split(r"\s*[;,]\s*", right) if p.strip()]
-        else:
-            parts = [p for p in re.split(r"\s*[;,]\s*", single) if p.strip()]
+        parts = [p for p in re.split(r"\s*[;,]\s*", single) if p.strip()]
 
-        for p in parts:
-            item = _clean_subtopic_line(p)
-            if item:
-                topics.append(item)
+    for p in parts:
+        if organizer.is_filler_line(p):
+            continue
+        item = _clean_subtopic_line(p)
+        if item:
+            topics.append(item)
 
     # Deduplicate while preserving order (case-insensitive)
     seen: set[str] = set()
@@ -1006,31 +993,66 @@ def import_learning_path(
     name: str | None = None,
     raw_text: str | None = None,
     topics: list[str] | None = None,
+    modules: list[dict[str, Any]] | None = None,
     category: str = "technical",
     description: str = "",
     priority: int = 2,
     auto_generate_if_empty: bool = True,
 ) -> dict[str, Any]:
-    """Create or update a learning roadmap and populate all sub-topics in order."""
-    parsed_name, parsed_topics = parse_learning_path_input(raw_text, explicit_name=name)
+    """Create or update a learning roadmap and populate all sub-topics (with optional module grouping)."""
+    from . import organizer
 
-    final_topics: list[str] = []
+    parsed_name: str | None = name.strip() if name and not organizer.is_junk_roadmap_name(name) else None
+    structured_pairs: list[tuple[str, str]] = []  # (topic_name, module_name)
     seen: set[str] = set()
-    for candidate in [*(topics or []), *parsed_topics]:
-        cleaned = _clean_subtopic_line(str(candidate))
-        if cleaned and cleaned.lower() not in seen:
-            seen.add(cleaned.lower())
-            final_topics.append(cleaned)
+
+    def _append_pair(topic_text: str, module_name: str = "") -> None:
+        cleaned = _clean_subtopic_line(str(topic_text))
+        if not cleaned or organizer.is_filler_line(cleaned):
+            return
+        key = cleaned.lower()
+        if key not in seen:
+            seen.add(key)
+            structured_pairs.append((cleaned, (module_name or "").strip()[:120]))
+
+    if modules:
+        for mod in modules:
+            if not isinstance(mod, dict):
+                continue
+            mod_name = str(mod.get("name") or mod.get("module") or "").strip()[:120]
+            for cand in mod.get("topics") or []:
+                _append_pair(str(cand), mod_name)
+
+    if topics:
+        for cand in topics:
+            _append_pair(str(cand), "")
+
+    if raw_text and raw_text.strip():
+        lines = [ln.strip() for ln in raw_text.strip().splitlines() if ln.strip()]
+        if len(lines) >= 2:
+            parsed = organizer.parse_structured_learning_path(raw_text, explicit_name=parsed_name)
+            if not parsed_name and parsed.get("name"):
+                parsed_name = parsed["name"]
+            for mod in parsed.get("modules") or []:
+                for cand in mod.get("topics") or []:
+                    _append_pair(str(cand), mod.get("name") or "")
+        else:
+            p_name, p_topics = parse_learning_path_input(raw_text, explicit_name=parsed_name)
+            if not parsed_name and p_name:
+                parsed_name = p_name
+            for cand in p_topics:
+                _append_pair(str(cand), "")
 
     roadmap_name = (parsed_name or "").strip()
-    if not roadmap_name:
-        if final_topics:
-            roadmap_name = f"{final_topics[0]} Path"[:120]
+    if not roadmap_name or organizer.is_junk_roadmap_name(roadmap_name):
+        if structured_pairs:
+            roadmap_name = f"{structured_pairs[0][0]} Path"[:120]
         else:
             raise ValueError("Please provide a roadmap name or a list of sub-topics.")
 
-    if not final_topics and auto_generate_if_empty:
-        final_topics = generate_default_subtopics(roadmap_name)
+    if not structured_pairs and auto_generate_if_empty:
+        for t in generate_default_subtopics(roadmap_name):
+            _append_pair(t, "")
 
     cat = category.strip().lower() if category else "technical"
     if cat not in schema.ROADMAP_CATEGORIES:
@@ -1038,24 +1060,31 @@ def import_learning_path(
 
     existing = find_roadmap(roadmap_name)
     created_roadmap = False
+    distinct_modules = list(dict.fromkeys(m for _, m in structured_pairs if m))
     if existing and existing["name"].lower() == roadmap_name.lower():
         roadmap_id = int(existing["id"])
     else:
-        desc = (
-            description.strip()
-            or f"Structured learning path for {roadmap_name} ({len(final_topics)} sub-topics)."
-        )
+        if description.strip():
+            desc = description.strip()
+        elif distinct_modules:
+            desc = (
+                f"Structured learning path for {roadmap_name} "
+                f"({len(distinct_modules)} modules, {len(structured_pairs)} topics)."
+            )
+        else:
+            desc = f"Structured learning path for {roadmap_name} ({len(structured_pairs)} sub-topics)."
         rm = create_roadmap(roadmap_name, category=cat, description=desc)
         roadmap_id = int(rm["id"])
         created_roadmap = True
 
     added_topics: list[dict[str, Any]] = []
     skipped_topics: list[str] = []
-    for topic_name in final_topics:
+    for topic_name, module_name in structured_pairs:
         try:
             created_topic = create_topic(
                 roadmap_id=roadmap_id,
                 name=topic_name,
+                module=module_name,
                 priority=priority,
             )
             added_topics.append(created_topic)
@@ -1064,6 +1093,13 @@ def import_learning_path(
 
     full_roadmap = get_roadmap(roadmap_id)
     summary = next((s for s in roadmap_summaries() if s["id"] == roadmap_id), full_roadmap)
+    all_modules = list(
+        dict.fromkeys(
+            (t.get("module") or "").strip()
+            for t in (full_roadmap.get("topics") or [])
+            if (t.get("module") or "").strip()
+        )
+    )
     return {
         "roadmap": summary,
         "roadmap_detail": full_roadmap,
@@ -1072,4 +1108,6 @@ def import_learning_path(
         "added_count": len(added_topics),
         "skipped_topics": skipped_topics,
         "topic_count": len(full_roadmap.get("topics", [])),
+        "modules": all_modules,
+        "module_count": len(all_modules),
     }

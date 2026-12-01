@@ -40,6 +40,7 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     // Add topics form
     const [isAdding, setIsAdding] = useState(false);
     const [newName, setNewName] = useState('');
+    const [collapsedModules, setCollapsedModules] = useState({});
 
     // Code folder & Hybrid RAG state
     const [insights, setInsights] = useState(null);
@@ -330,6 +331,73 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     const percent = topics.length ? Math.round((completed / topics.length) * 100) : 0;
     const pendingSuggestionsCount = insights?.pending_suggestions?.length ?? 0;
 
+    // Group topics by module when any topic belongs to a module/section
+    const hasModules = topics.some((t) => (t.module || '').trim().length > 0);
+    const moduleGroups = [];
+    if (hasModules) {
+        const groupMap = new Map();
+        for (const t of topics) {
+            const key = (t.module || '').trim() || 'General';
+            if (!groupMap.has(key)) {
+                const group = { name: key, topics: [] };
+                groupMap.set(key, group);
+                moduleGroups.push(group);
+            }
+            groupMap.get(key).topics.push(t);
+        }
+    }
+
+    const toggleModule = (modName) => {
+        setCollapsedModules((prev) => ({ ...prev, [modName]: !prev[modName] }));
+    };
+
+    const renderTopicRow = (topic) => {
+        const locked = !topic.available;
+        const style = STATUS_STYLE[topic.status] || STATUS_STYLE.not_started;
+        const nextStatus = NEXT_STATUS[topic.status] || 'learning';
+        return (
+            <div
+                key={topic.id}
+                className={`group flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#0E0D0C] ${
+                    locked ? 'opacity-55' : ''
+                }`}
+            >
+                <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                    <button
+                        type="button"
+                        disabled={busy || locked}
+                        onClick={() => handleStatus(topic, nextStatus)}
+                        title={locked ? 'Complete prerequisites first' : `Click to mark as ${nextStatus.replace('_', ' ')}`}
+                        className={`shrink-0 border px-2 py-0.5 font-mono text-[11px] transition-colors disabled:cursor-not-allowed ${style.cls}`}
+                    >
+                        {style.symbol} {style.label}
+                    </button>
+
+                    <div className="min-w-0 flex-1">
+                        <p className={`truncate text-sm ${topic.status === 'completed' ? 'line-through text-[#7D756C]' : 'text-[#F2EFE9]'}`}>
+                            {topic.name}
+                        </p>
+                        {locked && topic.unmetPrerequisites?.length > 0 && (
+                            <p className="mt-0.5 truncate font-mono text-[10px] text-[#7D756C]">
+                                Requires: {topic.unmetPrerequisites.join(', ')}
+                            </p>
+                        )}
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleDeleteTopic(topic)}
+                    className="shrink-0 px-1.5 py-0.5 font-mono text-xs text-[#5C564F] opacity-0 transition-opacity hover:text-[#D95D24] group-hover:opacity-100"
+                    title="Delete topic"
+                >
+                    ×
+                </button>
+            </div>
+        );
+    };
+
     return createPortal(
         <div className={`app-theme-${theme}`}>
             <div
@@ -467,54 +535,45 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                                             Add one below to start tracking your progress.
                                         </p>
                                     </div>
-                                ) : (
-                                    <div className="divide-y divide-[#F2EFE9]/10 border border-[#F2EFE9]/12 bg-[#060606]">
-                                        {topics.map((topic) => {
-                                            const locked = !topic.available;
-                                            const style = STATUS_STYLE[topic.status] || STATUS_STYLE.not_started;
-                                            const nextStatus = NEXT_STATUS[topic.status] || 'learning';
+                                ) : hasModules ? (
+                                    <div className="space-y-3">
+                                        {moduleGroups.map((group) => {
+                                            const modDone = group.topics.filter((t) => t.status === 'completed').length;
+                                            const isCollapsed = Boolean(collapsedModules[group.name]);
                                             return (
                                                 <div
-                                                    key={topic.id}
-                                                    className={`group flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-[#0E0D0C] ${
-                                                        locked ? 'opacity-55' : ''
-                                                    }`}
+                                                    key={group.name}
+                                                    className="border border-[#F2EFE9]/12 bg-[#060606]"
                                                 >
-                                                    <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                                                        <button
-                                                            type="button"
-                                                            disabled={busy || locked}
-                                                            onClick={() => handleStatus(topic, nextStatus)}
-                                                            title={locked ? 'Complete prerequisites first' : `Click to mark as ${nextStatus.replace('_', ' ')}`}
-                                                            className={`shrink-0 border px-2 py-0.5 font-mono text-[11px] transition-colors disabled:cursor-not-allowed ${style.cls}`}
-                                                        >
-                                                            {style.symbol} {style.label}
-                                                        </button>
-
-                                                        <div className="min-w-0 flex-1">
-                                                            <p className={`truncate text-sm ${topic.status === 'completed' ? 'line-through text-[#7D756C]' : 'text-[#F2EFE9]'}`}>
-                                                                {topic.name}
-                                                            </p>
-                                                            {locked && topic.unmetPrerequisites?.length > 0 && (
-                                                                <p className="mt-0.5 truncate font-mono text-[10px] text-[#7D756C]">
-                                                                    Requires: {topic.unmetPrerequisites.join(', ')}
-                                                                </p>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
                                                     <button
                                                         type="button"
-                                                        disabled={busy}
-                                                        onClick={() => handleDeleteTopic(topic)}
-                                                        className="shrink-0 px-1.5 py-0.5 font-mono text-xs text-[#5C564F] opacity-0 transition-opacity hover:text-[#D95D24] group-hover:opacity-100"
-                                                        title="Delete topic"
+                                                        onClick={() => toggleModule(group.name)}
+                                                        className="flex w-full items-center justify-between gap-3 border-b border-[#F2EFE9]/10 bg-[#0D0C0B] px-4 py-2.5 text-left transition-colors hover:bg-[#141210]"
                                                     >
-                                                        ×
+                                                        <div className="flex min-w-0 items-center gap-2.5">
+                                                            <span className="font-mono text-[10px] text-[#D95D24]">
+                                                                {isCollapsed ? '▸' : '▾'}
+                                                            </span>
+                                                            <span className="truncate font-mono text-xs font-semibold tracking-wide text-[#F2EFE9]">
+                                                                {group.name}
+                                                            </span>
+                                                        </div>
+                                                        <span className="shrink-0 font-mono text-[11px] text-[#8E867D]">
+                                                            {modDone}/{group.topics.length}
+                                                        </span>
                                                     </button>
+                                                    {!isCollapsed && (
+                                                        <div className="divide-y divide-[#F2EFE9]/10">
+                                                            {group.topics.map(renderTopicRow)}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             );
                                         })}
+                                    </div>
+                                ) : (
+                                    <div className="divide-y divide-[#F2EFE9]/10 border border-[#F2EFE9]/12 bg-[#060606]">
+                                        {topics.map(renderTopicRow)}
                                     </div>
                                 )}
                             </div>

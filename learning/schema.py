@@ -67,6 +67,7 @@ class RoadmapPatch(BaseModel):
 class TopicIn(BaseModel):
     roadmap_id: int
     name: str = Field(min_length=1, max_length=120)
+    module: str = Field(default="", max_length=120)
     aliases: list[str] = Field(default_factory=list, max_length=20)
     description: str = Field(default="", max_length=2000)
     position: int | None = None
@@ -77,6 +78,7 @@ class TopicIn(BaseModel):
 
 class TopicPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
+    module: str | None = Field(default=None, max_length=120)
     aliases: list[str] | None = Field(default=None, max_length=20)
     description: str | None = Field(default=None, max_length=2000)
     position: int | None = None
@@ -204,6 +206,7 @@ def init(database_path: Path) -> None:
                 roadmap_id INTEGER NOT NULL REFERENCES roadmaps(id)
                     ON DELETE CASCADE,
                 name TEXT NOT NULL,
+                module TEXT NOT NULL DEFAULT '',
                 aliases TEXT NOT NULL DEFAULT '[]',
                 description TEXT NOT NULL DEFAULT '',
                 position INTEGER NOT NULL DEFAULT 0,
@@ -355,6 +358,9 @@ def init(database_path: Path) -> None:
                 ON learning_sessions(active, id DESC);
             """
         )
+        # Idempotent column migration for existing databases predating module grouping
+        with suppress(sqlite3.OperationalError):
+            connection.execute("ALTER TABLE topics ADD COLUMN module TEXT NOT NULL DEFAULT ''")
         # Optional FTS5 virtual table for fast BM25 code RAG retrieval
         with suppress(sqlite3.OperationalError):
             connection.execute(

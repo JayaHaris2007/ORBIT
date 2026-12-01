@@ -81,7 +81,7 @@ def configure_logging(level: int = logging.INFO) -> None:
 configure_logging()
 LOGGER = logging.getLogger("spidey")
 
-MAX_PROMPT_CHARS = 2000
+MAX_PROMPT_CHARS = 12000
 MAX_NEW_TOKENS = 2048
 DEFAULT_CHAT_ID = "default"
 DATABASE_PATH = Path(os.environ.get("ORBIT_DB_DIR", BASE_DIR)) / "assistant.db"

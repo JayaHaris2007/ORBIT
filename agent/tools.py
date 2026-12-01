@@ -764,6 +764,8 @@ def _exec_create_learning_roadmap(args: dict[str, Any], ctx: ToolContext) -> dic
         category = "technical"
 
     description = str(args.get("description", "")).strip()
+    modules = args.get("modules") if isinstance(args.get("modules"), list) else None
+    topics = args.get("topics") if isinstance(args.get("topics"), list) else None
 
     if not ctx.deps.learning_schema_initialized():
         return {"status": "error", "message": "Learning schema is not initialized."}
@@ -771,6 +773,28 @@ def _exec_create_learning_roadmap(args: dict[str, Any], ctx: ToolContext) -> dic
     from learning import progress
 
     try:
+        if modules or topics:
+            imported = progress.import_learning_path(
+                name=name,
+                modules=modules,
+                topics=[str(t) for t in topics] if topics else None,
+                category=category,
+                description=description,
+                auto_generate_if_empty=False,
+            )
+            rm = imported["roadmap"]
+            ctx.ui_actions.append({"type": "refresh", "sections": ["learning"]})
+            ctx.ui_actions.append({"type": "navigate", "page": "learning", "route": "/learning"})
+            return {
+                "status": "ok",
+                "roadmap": {
+                    "id": rm["id"],
+                    "name": rm["name"],
+                    "category": rm["category"],
+                    "module_count": imported.get("module_count", 0),
+                    "topic_count": imported.get("topic_count", 0),
+                },
+            }
         rm = progress.create_roadmap(name=name, category=category, description=description)
         ctx.ui_actions.append({"type": "refresh", "sections": ["learning"]})
         ctx.ui_actions.append({"type": "navigate", "page": "learning", "route": "/learning"})
@@ -2077,17 +2101,37 @@ TOOLS: list[ToolDefinition] = [
     # Learning & Progress Management
     ToolDefinition(
         name="create_learning_roadmap",
-        description="Create a new dedicated study roadmap (e.g. Machine Learning, Python).",
+        description="Create or update a structured study roadmap (e.g. Cybersecurity Essentials, Machine Learning), optionally organized into modules and topics.",
         parameters={
             "type": "object",
             "properties": {
-                "name": {"type": "string", "description": "Roadmap title."},
+                "name": {
+                    "type": "string",
+                    "description": "Clean roadmap title (never command words like 'create new').",
+                },
                 "category": {
                     "type": "string",
                     "enum": ["academic", "technical", "personal"],
                     "description": "Roadmap category.",
                 },
                 "description": {"type": "string", "description": "Optional roadmap goal or description."},
+                "modules": {
+                    "type": "array",
+                    "description": "Optional list of organized modules/sections, each with 'name' and 'topics' array.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "topics": {"type": "array", "items": {"type": "string"}},
+                        },
+                        "required": ["name", "topics"],
+                    },
+                },
+                "topics": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional flat list of topics if ungrouped.",
+                },
             },
             "required": ["name"],
         },

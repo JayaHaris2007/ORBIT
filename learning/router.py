@@ -16,7 +16,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
 
-from . import classifier, code_rag, learning_mode, obsidian, progress, schema
+from . import classifier, code_rag, learning_mode, obsidian, organizer, progress, schema
 
 LOGGER = logging.getLogger("spidey.learning.api")
 
@@ -89,17 +89,26 @@ def create_roadmap(payload: schema.RoadmapIn = Body(...)) -> dict[str, Any]:
 
 @router.post("/roadmaps/import")
 def import_roadmap(payload: schema.LearningPathImportIn = Body(...)) -> dict[str, Any]:
-    """Create or populate a learning roadmap by automatically splitting pasted sub-topics."""
+    """Create or populate a learning roadmap by organizing pasted syllabi (LLM + structured parser)."""
     try:
-        res = progress.import_learning_path(
-            name=payload.name,
-            raw_text=payload.raw_text,
-            topics=payload.topics,
-            category=payload.category,
-            description=payload.description,
-            priority=payload.priority,
-            auto_generate_if_empty=payload.auto_subtopics,
-        )
+        if payload.raw_text and "\n" in payload.raw_text.strip() and not payload.topics:
+            res = organizer.organize_and_import_learning_path(
+                raw_text=payload.raw_text,
+                explicit_name=payload.name,
+                category=payload.category,
+                priority=payload.priority,
+                use_llm=True,
+            )
+        else:
+            res = progress.import_learning_path(
+                name=payload.name,
+                raw_text=payload.raw_text,
+                topics=payload.topics,
+                category=payload.category,
+                description=payload.description,
+                priority=payload.priority,
+                auto_generate_if_empty=payload.auto_subtopics,
+            )
         with contextlib.suppress(Exception):
             classifier.suggest_links_for_all_open_tasks()
         return res
@@ -213,12 +222,13 @@ def create_topic(payload: schema.TopicIn = Body(...)) -> dict[str, Any]:
             if prerequisite["roadmap_id"] != payload.roadmap_id:
                 raise HTTPException(400, "Prerequisites must belong to the same roadmap.")
         cursor = connection.execute(
-            "INSERT INTO topics (roadmap_id, name, aliases, description, "
+            "INSERT INTO topics (roadmap_id, name, module, aliases, description, "
             "position, priority, status, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 payload.roadmap_id,
                 payload.name,
+                payload.module.strip()[:120],
                 json.dumps(payload.aliases),
                 payload.description,
                 position,

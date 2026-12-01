@@ -785,13 +785,32 @@ def _format_imported_path_reply(imported: dict[str, Any]) -> tuple[str, str]:
     roadmap = imported["roadmap"]
     added = imported["added_topics"]
     total = imported["topic_count"]
+    modules = imported.get("modules") or []
+    organized_by = imported.get("organized_by") or ""
     action_word = "Created" if imported["created_roadmap"] else "Updated"
+    ai_badge = " (organized by AI)" if organized_by in {"llm", "llm+parser"} else ""
+
+    first_topic = added[0]["name"] if added else (roadmap.get("next_topic") or "the first topic")
+    if modules:
+        mod_lines = []
+        for mod_name in modules[:8]:
+            count = sum(1 for t in added if (t.get("module") or "").strip() == mod_name)
+            mod_lines.append(f"- **{mod_name}** ({count} topic{'s' if count != 1 else ''})")
+        if len(modules) > 8:
+            mod_lines.append(f"- *…and {len(modules) - 8} more modules*")
+        return (
+            f"{action_word} **{roadmap['category']}** learning path **{roadmap['name']}**{ai_badge} "
+            f"with **{len(modules)} modules** and **{len(added)} topic{'s' if len(added) != 1 else ''}** ({total} total):\n"
+            + "\n".join(mod_lines)
+            + f"\n\nSay `start learning {first_topic}` whenever you're ready!",
+            "local-learning",
+        )
+
     preview_names = [f"**{t['name']}**" for t in added[:5]]
     more_suffix = f", and {len(added) - 5} more" if len(added) > 5 else ""
     preview_str = (", ".join(preview_names) + more_suffix) if preview_names else "no new sub-topics"
-    first_topic = added[0]["name"] if added else (roadmap.get("next_topic") or "the first topic")
     return (
-        f"{action_word} **{roadmap['category']}** learning path **{roadmap['name']}** with "
+        f"{action_word} **{roadmap['category']}** learning path **{roadmap['name']}**{ai_badge} with "
         f"**{len(added)} sub-topic{'s' if len(added) != 1 else ''}** ({total} total: {preview_str}).\n\n"
         f"Say `start learning {first_topic}` whenever you're ready!",
         "local-learning",
@@ -799,7 +818,9 @@ def _format_imported_path_reply(imported: dict[str, Any]) -> tuple[str, str]:
 
 
 def _try_bulk_learning_import(prompt: str, chat_id: str = "") -> tuple[str, str] | None:
-    """Detect multi-line pasted sub-topic headings or bulk learning path commands."""
+    """Detect multi-line pasted syllabi/sub-topics and organize them via LLM + structured parser."""
+    from learning import organizer
+
     raw = (prompt or "").strip()
     if "\n" not in raw:
         return None
@@ -820,7 +841,7 @@ def _try_bulk_learning_import(prompt: str, chat_id: str = "") -> tuple[str, str]
     first_line = raw_lines[0]
     has_learning_cue = bool(
         re.search(
-            r"\b(?:headings?|sub[\s\-]?topics?|topics?|roadmap|learning(?:\s+path)?|syllabus|modules?|chapters?|paste\s+in)\b",
+            r"\b(?:headings?|sub[\s\-]?topics?|topics?|roadmap|learning(?:\s+(?:path|section))?|syllabus|modules?|chapters?|paste\s+in)\b",
             raw,
             re.IGNORECASE,
         )
@@ -843,21 +864,18 @@ def _try_bulk_learning_import(prompt: str, chat_id: str = "") -> tuple[str, str]
         explicit_name = existing_rm["name"] if existing_rm else rm_ref
         body_text = "\n".join(raw_lines[1:])
 
-    parsed_name, parsed_topics = learning_progress.parse_learning_path_input(
-        body_text, explicit_name=explicit_name
-    )
-    if len(parsed_topics) < 2:
+    baseline = organizer.parse_structured_learning_path(body_text, explicit_name=explicit_name)
+    if len(baseline["flat_topics"]) < 2:
         return None
 
-    if not parsed_name:
-        # Try context roadmap if one was recently discussed
+    if not explicit_name and not baseline.get("name"):
         ctx_rm = _resolve_roadmap_from_context_or_ref("this roadmap", chat_id)
-        parsed_name = ctx_rm["name"] if ctx_rm else "Custom Learning Path"
+        explicit_name = ctx_rm["name"] if ctx_rm else "Custom Learning Path"
 
-    imported = learning_progress.import_learning_path(
-        name=parsed_name,
-        topics=parsed_topics,
-        auto_generate_if_empty=False,
+    imported = organizer.organize_and_import_learning_path(
+        raw_text=body_text,
+        explicit_name=explicit_name,
+        use_llm=True,
     )
     return _format_imported_path_reply(imported)
 

@@ -37,7 +37,7 @@ class AppContext:
     tts_dir: Path
     local_timezone: Any = field(default_factory=lambda: LOCAL_TIMEZONE)
     local_timezone_name: str = ""
-    max_prompt_chars: int = 2000
+    max_prompt_chars: int = 12000
     max_new_tokens: int = 2048
     default_chat_id: str = "default"
 
