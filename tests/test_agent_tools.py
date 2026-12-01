@@ -96,7 +96,7 @@ def tool_context(temp_store):
 
 
 def test_tool_count_and_descriptions():
-    assert len(TOOLS) == 41
+    assert len(TOOLS) == 43
     for t in TOOLS:
         words = t.description.split()
         assert len(words) <= 40, f"Description for {t.name} exceeds 40 words ({len(words)})"

@@ -78,8 +78,9 @@ export const getGeminiHeaders = () => {
 };
 
 export const apiRequest = async (path, options = {}) => {
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers = {
-        'Content-Type': 'application/json',
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         'X-Orbit-Client-Id': FRONTEND_CLIENT_ID,
         ...getGeminiHeaders(),
         ...(options.headers || {})

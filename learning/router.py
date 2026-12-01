@@ -14,9 +14,9 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, File, Form, HTTPException, Query, UploadFile
 
-from . import classifier, code_rag, learning_mode, obsidian, organizer, progress, schema
+from . import classifier, code_rag, learning_mode, obsidian, organizer, progress, schema, sources
 
 LOGGER = logging.getLogger("spidey.learning.api")
 
@@ -653,3 +653,123 @@ def sync_learning_mode_endpoint(
         )
     except ValueError as err:
         raise HTTPException(400, str(err)) from err
+
+
+# ---------------------------------------------------------------------------
+# Theory Study Sources (PPTX, PDF, DOCX, MD, TXT) & Grounded Study Notes
+# ---------------------------------------------------------------------------
+
+
+@router.get("/roadmaps/{roadmap_id}/sources")
+def list_roadmap_sources(roadmap_id: int) -> dict[str, Any]:
+    _get_roadmap(roadmap_id)
+    return {
+        "sources": sources.list_source_docs(roadmap_id),
+        "notes": sources.list_study_notes(roadmap_id),
+        "allowed_extensions": sorted(sources.ALLOWED_EXTENSIONS),
+    }
+
+
+@router.post("/roadmaps/{roadmap_id}/sources/upload")
+async def upload_roadmap_sources(
+    roadmap_id: int,
+    files: list[UploadFile] = File(...),
+    topic_id: int | None = Form(default=None),
+    auto_notes: bool = Form(default=False),
+) -> dict[str, Any]:
+    """Upload one or more PPTX, PDF, DOCX, MD, or TXT study files for a roadmap."""
+    _get_roadmap(roadmap_id)
+    if not files:
+        raise HTTPException(400, "Please upload at least one file.")
+
+    uploaded: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    for upload in files:
+        fname = upload.filename or "document.txt"
+        data = await upload.read()
+        try:
+            doc = sources.ingest_source_document(
+                roadmap_id,
+                fname,
+                data,
+                topic_id=topic_id,
+            )
+            uploaded.append(doc)
+        except (ValueError, RuntimeError) as err:
+            errors.append({"filename": fname, "error": str(err)})
+
+    if not uploaded and errors:
+        raise HTTPException(400, "; ".join(f"{e['filename']}: {e['error']}" for e in errors))
+
+    generated_notes: list[dict[str, Any]] = []
+    if auto_notes:
+        for doc in uploaded:
+            with contextlib.suppress(Exception):
+                res = sources.generate_notes_from_sources(
+                    roadmap_id,
+                    doc_id=int(doc["id"]),
+                    topic_id=topic_id,
+                    use_ai=True,
+                    sync_obsidian=True,
+                )
+                generated_notes.extend(res.get("notes") or [])
+
+    return {
+        "uploaded": uploaded,
+        "errors": errors,
+        "generated_notes": generated_notes,
+        "sources": sources.list_source_docs(roadmap_id),
+        "notes": sources.list_study_notes(roadmap_id),
+    }
+
+
+@router.delete("/sources/{doc_id}")
+def delete_roadmap_source(doc_id: int) -> dict[str, Any]:
+    if not sources.delete_source_doc(doc_id):
+        raise HTTPException(404, "Uploaded study source not found.")
+    return {"status": "deleted", "id": doc_id}
+
+
+@router.post("/roadmaps/{roadmap_id}/sources/generate-notes")
+def generate_roadmap_source_notes(
+    roadmap_id: int,
+    payload: schema.SourceNotesGenerateIn = Body(default_factory=schema.SourceNotesGenerateIn),
+) -> dict[str, Any]:
+    """Generate grounded study notes from uploaded PPTX/PDF/DOCX files and sync to Obsidian."""
+    _get_roadmap(roadmap_id)
+    try:
+        res = sources.generate_notes_from_sources(
+            roadmap_id,
+            doc_id=payload.doc_id,
+            topic_id=payload.topic_id,
+            use_ai=payload.use_ai,
+            sync_obsidian=payload.sync_obsidian,
+            max_notes=payload.max_notes,
+        )
+        res["all_notes"] = sources.list_study_notes(roadmap_id)
+        return res
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from err
+
+
+@router.get("/roadmaps/{roadmap_id}/notes")
+def list_roadmap_study_notes(roadmap_id: int) -> dict[str, Any]:
+    _get_roadmap(roadmap_id)
+    return {"notes": sources.list_study_notes(roadmap_id)}
+
+
+@router.delete("/notes/{note_id}")
+def delete_roadmap_study_note(note_id: int) -> dict[str, Any]:
+    if not sources.delete_study_note(note_id):
+        raise HTTPException(404, "Study note not found.")
+    return {"status": "deleted", "id": note_id}
+
+
+@router.post("/sources/search")
+def search_roadmap_sources(payload: schema.SourceSearchIn = Body(...)) -> dict[str, Any]:
+    hits = sources.search_source_docs(
+        payload.query,
+        roadmap_id=payload.roadmap_id,
+        limit=payload.limit,
+    )
+    return {"query": payload.query, "results": hits}

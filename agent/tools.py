@@ -1289,6 +1289,90 @@ def _exec_search_learning_code(args: dict[str, Any], ctx: ToolContext) -> dict[s
     }
 
 
+def _exec_search_study_sources(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    query = str(args.get("query", "")).strip()
+    if not query:
+        return {"status": "error", "message": "'query' is required."}
+    if not ctx.deps.learning_schema_initialized():
+        return {"status": "error", "message": "Learning schema is not initialized."}
+
+    from learning import progress, sources
+
+    roadmap_id = None
+    roadmap_ref = str(args.get("roadmap") or "").strip()
+    if roadmap_ref:
+        rm = progress.find_roadmap(roadmap_ref)
+        if rm:
+            roadmap_id = int(rm["id"])
+
+    hits = sources.search_source_docs(query, roadmap_id=roadmap_id, limit=5)
+    return {
+        "status": "ok",
+        "query": query,
+        "results": [
+            {
+                "filename": h["filename"],
+                "section": h["section_label"],
+                "snippet": h["snippet"][:450],
+            }
+            for h in hits
+        ],
+    }
+
+
+def _exec_generate_study_notes_from_sources(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    if not ctx.deps.learning_schema_initialized():
+        return {"status": "error", "message": "Learning schema is not initialized."}
+
+    from learning import progress, sources
+
+    rm_ref = str(args.get("roadmap") or "").strip()
+    roadmap = progress.find_roadmap(rm_ref) if rm_ref else None
+    if roadmap is None:
+        # Pick the first roadmap that has uploaded study sources if not specified
+        all_docs = sources.list_source_docs()
+        if all_docs:
+            roadmap = progress.get_roadmap(int(all_docs[0]["roadmap_id"]))
+    if roadmap is None:
+        return {"status": "error", "message": "Roadmap not found or no uploaded study sources exist yet."}
+
+    topic_id = None
+    topic_ref = str(args.get("topic") or "").strip()
+    if topic_ref:
+        full_rm = progress.get_roadmap(int(roadmap["id"]))
+        matched_topic = progress.find_topic(topic_ref, roadmap_id=int(roadmap["id"]))
+        if isinstance(matched_topic, dict):
+            topic_id = int(matched_topic["id"])
+        elif isinstance(matched_topic, list) and matched_topic:
+            topic_id = int(matched_topic[0]["id"])
+        elif full_rm:
+            low = topic_ref.lower()
+            for t in full_rm.get("topics") or []:
+                if low in t["name"].lower():
+                    topic_id = int(t["id"])
+                    break
+
+    try:
+        res = sources.generate_notes_from_sources(
+            int(roadmap["id"]),
+            topic_id=topic_id,
+            use_ai=True,
+            sync_obsidian=True,
+        )
+    except ValueError as err:
+        return {"status": "error", "message": str(err)}
+
+    ctx.ui_actions.append({"type": "refresh", "sections": ["learning"]})
+    ctx.ui_actions.append({"type": "navigate", "page": "learning", "route": "/learning"})
+    return {
+        "status": "ok",
+        "roadmap": res["roadmap_name"],
+        "generated_count": res["generated_count"],
+        "obsidian_synced": res["obsidian_synced"],
+        "notes": [{"title": n["title"], "sources": n["source_labels"][:3]} for n in res["notes"]],
+    }
+
+
 def _exec_get_analytics(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     period = str(args.get("period", "week")).lower()
     category = str(args.get("category", "all")).lower()
@@ -2232,6 +2316,36 @@ TOOLS: list[ToolDefinition] = [
         },
         destructive=False,
         executor=_exec_search_learning_code,
+    ),
+    ToolDefinition(
+        name="search_study_sources",
+        description="Search uploaded theory study documents (PPTX slides, PDFs, DOCX, MD, TXT) for concepts, definitions, or exam details.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Concept or question to search in uploaded slides/PDFs.",
+                },
+                "roadmap": {"type": "string", "description": "Optional roadmap name to scope search."},
+            },
+            "required": ["query"],
+        },
+        destructive=False,
+        executor=_exec_search_study_sources,
+    ),
+    ToolDefinition(
+        name="generate_study_notes_from_sources",
+        description="Generate structured study notes (saved in Learning and synced to Obsidian) from uploaded PPTX, PDF, DOCX, or text files.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "roadmap": {"type": "string", "description": "Roadmap name (e.g. Cybersecurity Essentials)."},
+                "topic": {"type": "string", "description": "Optional specific topic name to focus notes on."},
+            },
+        },
+        destructive=False,
+        executor=_exec_generate_study_notes_from_sources,
     ),
     # Analytics & Batch Operations
     ToolDefinition(

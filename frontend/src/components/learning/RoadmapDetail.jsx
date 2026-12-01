@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { learningService } from '../../services/learningService';
 import { useAppData } from '../../context/AppDataContext';
 import { useTheme } from '../../context/AuthContext';
+import StudySourcesTab from './StudySourcesTab';
 
 const NEXT_STATUS = {
     not_started: 'learning',
@@ -55,6 +56,18 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     const [ragSearched, setRagSearched] = useState(false);
     const [obsidianInfo, setObsidianInfo] = useState(null);
     const [syncingObsidian, setSyncingObsidian] = useState(false);
+    const [studySources, setStudySources] = useState([]);
+    const [studyNotes, setStudyNotes] = useState([]);
+
+    const loadSources = useCallback(async (id) => {
+        try {
+            const data = await learningService.getSources(id);
+            setStudySources(data?.sources ?? []);
+            setStudyNotes(data?.notes ?? []);
+        } catch {
+            // Optional when backend is offline / mock
+        }
+    }, []);
 
     const loadInsights = useCallback(async (id) => {
         try {
@@ -98,6 +111,14 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                 if (!cancelled) setObsidianInfo(data);
             })
             .catch(() => {});
+        learningService.getSources(roadmap.id)
+            .then((data) => {
+                if (!cancelled) {
+                    setStudySources(data?.sources ?? []);
+                    setStudyNotes(data?.notes ?? []);
+                }
+            })
+            .catch(() => {});
         return () => { cancelled = true; };
     }, [roadmap.id, revision]);
 
@@ -115,7 +136,7 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     const reload = async () => {
         const data = await learningService.getRoadmap(roadmap.id);
         setDetail(data);
-        await loadInsights(roadmap.id);
+        await Promise.all([loadInsights(roadmap.id), loadSources(roadmap.id)]);
         onChanged?.();
     };
 
@@ -484,8 +505,8 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                             </button>
                         </div>
 
-                        {/* Clean 2-Tab Switcher */}
-                        <div className="mt-4 flex items-center gap-4 font-mono text-xs">
+                        {/* Clean 3-Tab Switcher */}
+                        <div className="mt-4 flex flex-wrap items-center gap-4 font-mono text-xs">
                             <button
                                 type="button"
                                 onClick={() => setTab('topics')}
@@ -496,6 +517,22 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                                 }`}
                             >
                                 Topics ({topics.length})
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setTab('sources')}
+                                className={`border-b pb-1.5 transition-colors ${
+                                    tab === 'sources'
+                                        ? 'border-[#D95D24] text-[#F2EFE9]'
+                                        : 'border-transparent text-[#7D756C] hover:text-[#F2EFE9]'
+                                }`}
+                            >
+                                Sources & Notes
+                                {(studySources.length > 0 || studyNotes.length > 0) && (
+                                    <span className="ml-1.5 text-[#D95D24]">
+                                        ({studySources.length}/{studyNotes.length})
+                                    </span>
+                                )}
                             </button>
                             <button
                                 type="button"
@@ -577,6 +614,16 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                                     </div>
                                 )}
                             </div>
+                        ) : tab === 'sources' ? (
+                            <StudySourcesTab
+                                roadmapId={detail.id}
+                                topics={topics}
+                                sources={studySources}
+                                notes={studyNotes}
+                                onRefresh={() => loadSources(detail.id)}
+                                onOpenObsidianNote={handleOpenObsidianNote}
+                                onError={setError}
+                            />
                         ) : (
                             /* Dedicated Code Folder & Hybrid RAG Tab */
                             <div className="space-y-5">

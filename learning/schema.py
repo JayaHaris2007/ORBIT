@@ -137,6 +137,20 @@ class ObsidianSearchIn(BaseModel):
     limit: int = Field(default=5, ge=1, le=15)
 
 
+class SourceNotesGenerateIn(BaseModel):
+    doc_id: int | None = None
+    topic_id: int | None = None
+    use_ai: StrictBool = True
+    sync_obsidian: StrictBool = True
+    max_notes: int = Field(default=6, ge=1, le=20)
+
+
+class SourceSearchIn(BaseModel):
+    query: str = Field(min_length=1, max_length=500)
+    roadmap_id: int | None = None
+    limit: int = Field(default=5, ge=1, le=15)
+
+
 class LearningModeStartIn(BaseModel):
     roadmap_id: int | None = None
     roadmap: str | None = None
@@ -356,6 +370,57 @@ def init(database_path: Path) -> None:
             );
             CREATE INDEX IF NOT EXISTS learning_sessions_active_idx
                 ON learning_sessions(active, id DESC);
+            CREATE TABLE IF NOT EXISTS learning_source_docs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                roadmap_id INTEGER NOT NULL REFERENCES roadmaps(id)
+                    ON DELETE CASCADE,
+                topic_id INTEGER REFERENCES topics(id)
+                    ON DELETE SET NULL,
+                filename TEXT NOT NULL,
+                file_type TEXT NOT NULL DEFAULT 'txt',
+                stored_path TEXT NOT NULL DEFAULT '',
+                content_hash TEXT NOT NULL DEFAULT '',
+                file_size INTEGER NOT NULL DEFAULT 0,
+                section_count INTEGER NOT NULL DEFAULT 0,
+                char_count INTEGER NOT NULL DEFAULT 0,
+                matched_topics_json TEXT NOT NULL DEFAULT '[]',
+                summary TEXT NOT NULL DEFAULT '',
+                uploaded_at TEXT NOT NULL,
+                UNIQUE(roadmap_id, content_hash)
+            );
+            CREATE INDEX IF NOT EXISTS learning_source_docs_roadmap_idx
+                ON learning_source_docs(roadmap_id, id DESC);
+            CREATE TABLE IF NOT EXISTS learning_source_chunks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_id INTEGER NOT NULL REFERENCES learning_source_docs(id)
+                    ON DELETE CASCADE,
+                roadmap_id INTEGER NOT NULL REFERENCES roadmaps(id)
+                    ON DELETE CASCADE,
+                chunk_index INTEGER NOT NULL DEFAULT 0,
+                section_label TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS learning_source_chunks_doc_idx
+                ON learning_source_chunks(doc_id, chunk_index);
+            CREATE TABLE IF NOT EXISTS learning_study_notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                roadmap_id INTEGER NOT NULL REFERENCES roadmaps(id)
+                    ON DELETE CASCADE,
+                topic_id INTEGER REFERENCES topics(id)
+                    ON DELETE SET NULL,
+                doc_id INTEGER REFERENCES learning_source_docs(id)
+                    ON DELETE SET NULL,
+                title TEXT NOT NULL,
+                module TEXT NOT NULL DEFAULT '',
+                markdown TEXT NOT NULL DEFAULT '',
+                source_labels_json TEXT NOT NULL DEFAULT '[]',
+                obsidian_rel_path TEXT NOT NULL DEFAULT '',
+                used_ai INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS learning_study_notes_roadmap_idx
+                ON learning_study_notes(roadmap_id, updated_at DESC);
             """
         )
         # Idempotent column migration for existing databases predating module grouping
@@ -370,6 +435,21 @@ def init(database_path: Path) -> None:
                     roadmap_id UNINDEXED,
                     rel_path,
                     concepts,
+                    content,
+                    tokenize='porter unicode61'
+                );
+                """
+            )
+        # Optional FTS5 virtual table for fast BM25 study-source RAG retrieval (PDF/PPTX/DOCX)
+        with suppress(sqlite3.OperationalError):
+            connection.execute(
+                """
+                CREATE VIRTUAL TABLE IF NOT EXISTS learning_source_chunks_fts USING fts5(
+                    chunk_id UNINDEXED,
+                    doc_id UNINDEXED,
+                    roadmap_id UNINDEXED,
+                    filename,
+                    section_label,
                     content,
                     tokenize='porter unicode61'
                 );
