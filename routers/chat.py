@@ -8,13 +8,27 @@ import logging
 import os
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Body, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from agent.gemini import reset_request_gemini_config, set_request_gemini_config
+from services.auth import ws_authorized
+from services.context import AppContext, get_ctx, resolve_ctx
+from services.llm import (
+    _validate_generate_payload,
+    reset_request_ollama_model,
+    set_request_ollama_model,
+)
+from services.reminders import _ensure_chat_exists, _live_reminders
 from services.turn_orchestrator import execute_turn, execute_turn_stream
+from services.voice_ws import process_agent_turn, transcribe_pcm_bytes
 
 router = APIRouter(tags=["chat"])
+
+# Cap incoming WebSocket text frames and buffered audio to prevent memory exhaustion
+MAX_WS_TEXT_CHARS = 64 * 1024
+MAX_WS_AUDIO_BYTES = 2 * 1024 * 1024
 
 
 class ChatPayload(BaseModel):
@@ -24,26 +38,23 @@ class ChatPayload(BaseModel):
     gemini_model: str | None = None
 
 
-def _app():
-    import app
-
-    return app
-
-
 @router.post("/generate")
 @router.post("/api/generate")
-async def generate(payload: dict[str, Any] = Body(...)):
-    a = _app()
-    prompt, _max_new_tokens, chat_id = a._validate_generate_payload(payload)
+async def generate(
+    payload: dict[str, Any] = Body(...),
+    ctx: AppContext = Depends(get_ctx),
+):
+    c = resolve_ctx(ctx)
+    prompt, _max_new_tokens, chat_id = _validate_generate_payload(payload)
     channel = str(payload.get("channel") or "web")
 
     try:
-        outcome = await execute_turn(prompt, chat_id, channel=channel)
+        outcome = await execute_turn(prompt, chat_id, channel=channel, ctx=c)
         return {
             "response": outcome.response,
             "spoken_response": outcome.spoken_response,
             "chat_id": outcome.chat_id,
-            "messages": a.memory_store.get_messages(outcome.chat_id),
+            "messages": c.memory_store.get_messages(outcome.chat_id),
             "provider": outcome.provider,
             "navigate": outcome.navigate,
             "ui_actions": outcome.ui_actions,
@@ -54,19 +65,19 @@ async def generate(payload: dict[str, Any] = Body(...)):
 
 @router.post("/generate/stream")
 @router.post("/api/generate/stream")
-async def generate_stream(payload: dict[str, Any] = Body(...)):
-    a = _app()
-    prompt, _max_new_tokens, chat_id = a._validate_generate_payload(payload)
+async def generate_stream(
+    payload: dict[str, Any] = Body(...),
+    ctx: AppContext = Depends(get_ctx),
+):
+    c = resolve_ctx(ctx)
+    prompt, _max_new_tokens, chat_id = _validate_generate_payload(payload)
 
     async def event_generator():
         try:
             queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
-            streamed_llm = False
 
             async def _on_token(text: str) -> None:
-                nonlocal streamed_llm
                 if text:
-                    streamed_llm = True
                     await queue.put({"type": "token", "text": text})
 
             async def _on_reset() -> None:
@@ -84,6 +95,7 @@ async def generate_stream(payload: dict[str, Any] = Body(...)):
                     on_stream_reset=_on_reset,
                     on_stream_done=_on_done,
                     stream_local_tokens=False,
+                    ctx=c,
                 )
                 await queue.put(
                     {
@@ -91,7 +103,7 @@ async def generate_stream(payload: dict[str, Any] = Body(...)):
                         "response": outcome.response,
                         "spoken_response": outcome.spoken_response,
                         "chat_id": outcome.chat_id,
-                        "messages": a.memory_store.get_messages(outcome.chat_id),
+                        "messages": c.memory_store.get_messages(outcome.chat_id),
                         "provider": outcome.provider,
                         "navigate": outcome.navigate,
                         "ui_actions": outcome.ui_actions,
@@ -123,36 +135,40 @@ async def generate_stream(payload: dict[str, Any] = Body(...)):
 
 @router.post("/api/chat")
 async def api_chat(payload: ChatPayload):
-    a = _app()
     if not payload.message or not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
     if payload.gemini_api_key:
-        tokens = a.set_request_gemini_config(payload.gemini_api_key, payload.gemini_model)
+        tokens = set_request_gemini_config(payload.gemini_api_key, payload.gemini_model)
         try:
-            return await a.process_agent_turn(payload.message, payload.session_id or "default")
+            return await process_agent_turn(payload.message, payload.session_id or "default")
         finally:
-            a.reset_request_gemini_config(tokens)
-    return await a.process_agent_turn(payload.message, payload.session_id or "default")
+            reset_request_gemini_config(tokens)
+    return await process_agent_turn(payload.message, payload.session_id or "default")
 
 
 @router.websocket("/ws")
-async def websocket_agent_endpoint(websocket: WebSocket):
-    a = _app()
-    if not await a.ws_authorized(websocket):
+async def websocket_agent_endpoint(
+    websocket: WebSocket,
+    ctx: AppContext = Depends(get_ctx),
+):
+    c = resolve_ctx(ctx)
+    auth_fn = c.ws_authorized or ws_authorized
+    if not await auth_fn(websocket):
         return
-    await a.ws_manager.connect(websocket)
-    a._ensure_chat_exists(a.DEFAULT_CHAT_ID)
-    current_chat_id = a.DEFAULT_CHAT_ID
+    await c.ws_manager.connect(websocket)
+    _ensure_chat_exists(c.default_chat_id)
+    current_chat_id = c.default_chat_id
     # Never accept API keys via URL query parameters (prevents leaking keys into server/proxy logs)
     ws_gemini_key: str | None = None
     ws_gemini_model: str | None = None
     ws_ollama_model: str | None = None
+    stt_fn = c.transcribe_pcm_bytes or transcribe_pcm_bytes
     try:
         await websocket.send_json(
             {
                 "type": "connected",
-                "reminders": a._live_reminders(),
-                "history": a.memory_store.get_messages(current_chat_id)[-20:],
+                "reminders": _live_reminders(),
+                "history": c.memory_store.get_messages(current_chat_id)[-20:],
                 "chat_id": current_chat_id,
             }
         )
@@ -168,10 +184,10 @@ async def websocket_agent_endpoint(websocket: WebSocket):
 
         async def _run_and_send_turn(text: str) -> None:
             await websocket.send_json({"type": "status", "state": "thinking"})
-            tokens = a.set_request_gemini_config(ws_gemini_key, ws_gemini_model)
-            ollama_tok = a.set_request_ollama_model(ws_ollama_model)
+            tokens = set_request_gemini_config(ws_gemini_key, ws_gemini_model)
+            ollama_tok = set_request_ollama_model(ws_ollama_model)
             try:
-                result = await a.process_agent_turn(
+                result = await process_agent_turn(
                     text,
                     session_id=current_chat_id,
                     chat_id=current_chat_id,
@@ -180,8 +196,8 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                     on_stream_done=_ws_on_done,
                 )
             finally:
-                a.reset_request_ollama_model(ollama_tok)
-                a.reset_request_gemini_config(tokens)
+                reset_request_ollama_model(ollama_tok)
+                reset_request_gemini_config(tokens)
             await websocket.send_json(result)
 
         audio_buffer = bytearray()
@@ -189,41 +205,37 @@ async def websocket_agent_endpoint(websocket: WebSocket):
             packet = await websocket.receive()
             if packet.get("bytes"):
                 pcm_bytes = packet["bytes"]
-                if len(pcm_bytes) > 2 * 1024 * 1024:
+                if len(pcm_bytes) > MAX_WS_AUDIO_BYTES:
                     await websocket.send_json({"type": "error", "error": "Binary payload exceeds 2 MB limit"})
                     continue
                 if len(pcm_bytes) >= 16000:
-                    # Full utterance payload
-                    transcript = await asyncio.to_thread(a.transcribe_pcm_bytes, pcm_bytes)
+                    transcript = await asyncio.to_thread(stt_fn, pcm_bytes)
                     if transcript and transcript.strip():
-                        await websocket.send_json(
-                            {
-                                "type": "transcript",
-                                "text": transcript,
-                            }
-                        )
+                        await websocket.send_json({"type": "transcript", "text": transcript})
                         await _run_and_send_turn(transcript)
                 else:
-                    # Streamed 100ms chunk from AudioWorklet
+                    if len(audio_buffer) + len(pcm_bytes) > MAX_WS_AUDIO_BYTES:
+                        audio_buffer.clear()
+                        await websocket.send_json({"type": "error", "error": "Audio buffer limit exceeded"})
+                        continue
                     audio_buffer.extend(pcm_bytes)
                     if len(audio_buffer) >= 64000:
                         data_to_transcribe = bytes(audio_buffer)
                         audio_buffer.clear()
-                        transcript = await asyncio.to_thread(a.transcribe_pcm_bytes, data_to_transcribe)
+                        transcript = await asyncio.to_thread(stt_fn, data_to_transcribe)
                         if transcript and transcript.strip():
-                            await websocket.send_json(
-                                {
-                                    "type": "transcript",
-                                    "text": transcript,
-                                }
-                            )
+                            await websocket.send_json({"type": "transcript", "text": transcript})
                             await _run_and_send_turn(transcript)
 
             elif packet.get("text"):
+                raw_text = packet["text"]
+                if len(raw_text) > MAX_WS_TEXT_CHARS:
+                    await websocket.send_json({"type": "error", "error": "Text frame exceeds size limit"})
+                    continue
                 try:
-                    payload = json.loads(packet["text"])
+                    payload = json.loads(raw_text)
                 except json.JSONDecodeError:
-                    payload = {"message": packet["text"]}
+                    payload = {"message": raw_text}
 
                 msg_type = payload.get("type")
                 if "gemini_api_key" in payload:
@@ -245,15 +257,15 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                 if msg_type == "ping":
                     await websocket.send_json({"type": "pong"})
                     continue
-                elif msg_type == "set_ollama_model":
+                if msg_type == "set_ollama_model":
                     await websocket.send_json(
                         {
                             "type": "ollama_model_set",
-                            "model": ws_ollama_model or a.OLLAMA_MODEL,
+                            "model": ws_ollama_model or c.ollama_model,
                         }
                     )
                     continue
-                elif msg_type == "set_gemini_config":
+                if msg_type == "set_gemini_config":
                     await websocket.send_json(
                         {
                             "type": "gemini_config_set",
@@ -262,45 +274,39 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                         }
                     )
                     continue
-                elif msg_type == "set_chat":
+                if msg_type == "set_chat":
                     req_cid = payload.get("chat_id")
-                    if req_cid and a.memory_store.chat_exists(req_cid):
+                    if req_cid and c.memory_store.chat_exists(req_cid):
                         current_chat_id = req_cid
                     else:
-                        current_chat_id = a.DEFAULT_CHAT_ID
+                        current_chat_id = c.default_chat_id
                     await websocket.send_json(
                         {
                             "type": "chat_set",
                             "chat_id": current_chat_id,
-                            "history": a.memory_store.get_messages(current_chat_id)[-20:],
+                            "history": c.memory_store.get_messages(current_chat_id)[-20:],
                         }
                     )
                     continue
-                elif msg_type == "end_audio":
+                if msg_type == "end_audio":
                     if len(audio_buffer) >= 3200:
                         data_to_transcribe = bytes(audio_buffer)
                         audio_buffer.clear()
-                        transcript = await asyncio.to_thread(a.transcribe_pcm_bytes, data_to_transcribe)
+                        transcript = await asyncio.to_thread(stt_fn, data_to_transcribe)
                         if transcript and transcript.strip():
-                            await websocket.send_json(
-                                {
-                                    "type": "transcript",
-                                    "text": transcript,
-                                }
-                            )
+                            await websocket.send_json({"type": "transcript", "text": transcript})
                             await _run_and_send_turn(transcript)
                     else:
                         audio_buffer.clear()
                     continue
 
                 user_msg = payload.get("message") or payload.get("text") or ""
-                # Accept optional chat_id on every text message
                 msg_chat_id = payload.get("chat_id")
                 if msg_chat_id is not None:
-                    if msg_chat_id and a.memory_store.chat_exists(msg_chat_id):
+                    if msg_chat_id and c.memory_store.chat_exists(msg_chat_id):
                         current_chat_id = msg_chat_id
                     else:
-                        current_chat_id = a.DEFAULT_CHAT_ID
+                        current_chat_id = c.default_chat_id
 
                 if user_msg.strip():
                     await _run_and_send_turn(user_msg)
@@ -311,6 +317,6 @@ async def websocket_agent_endpoint(websocket: WebSocket):
         try:
             await websocket.send_json({"type": "error", "error": str(exc)})
         except Exception:
-            a.LOGGER.debug("Suppressed error (routers/chat.py ws)", exc_info=True)
+            c.logger.debug("Suppressed error (routers/chat.py ws)", exc_info=True)
     finally:
-        a.ws_manager.disconnect(websocket)
+        c.ws_manager.disconnect(websocket)

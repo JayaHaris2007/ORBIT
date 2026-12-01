@@ -250,7 +250,7 @@ def _exec_update_reminder(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
         item.get("recurrence"),
         item.get("chat_id") or ctx.chat_id,
     )
-    from app import _schedule_reminder
+    from services.reminders import _schedule_reminder
 
     _schedule_reminder(updated)
 
@@ -423,9 +423,9 @@ def _exec_update_task(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     )
     if completed and not was_completed:
         try:
-            import app as _app_mod
+            from services.learning_hooks import _learning_on_task_completed
 
-            ctx.deps.run_learning_hook(lambda: _app_mod._learning_on_task_completed(item["id"]))
+            ctx.deps.run_learning_hook(lambda: _learning_on_task_completed(item["id"]))
         except Exception:
             pass
 

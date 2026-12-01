@@ -369,9 +369,9 @@ def update_settings(payload: schema.SettingsPatch = Body(...)) -> dict[str, Any]
 
 def _shared_embedder():
     try:
-        import app
+        from services.context import get_ctx, has_ctx
 
-        return app.memory_store.embed
+        return get_ctx().memory_store.embed if has_ctx() else None
     except Exception:
         return None
 
@@ -475,10 +475,10 @@ def patch_code_suggestion(
         updated = code_rag.resolve_code_suggestion(suggestion_id, payload.state)
         if payload.state == "confirmed":
             try:
-                import app
+                from services.context import get_ctx, has_ctx
 
-                if hasattr(app.memory_store, "award_xp"):
-                    app.memory_store.award_xp(
+                if has_ctx() and hasattr(get_ctx().memory_store, "award_xp"):
+                    get_ctx().memory_store.award_xp(
                         25, reason=f"Completed learning topic from code: {updated['topic_name']}"
                     )
             except Exception:

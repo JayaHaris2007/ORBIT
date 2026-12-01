@@ -45,15 +45,13 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _app():
-    import app
-
-    return app
-
-
 def _is_llm_busy() -> bool:
     try:
-        lock = _app().generation_lock
+        from services.context import get_ctx, has_ctx
+
+        if not has_ctx():
+            return False
+        lock = get_ctx().generation_lock
         if hasattr(lock, "locked"):
             return bool(lock.locked())
     except Exception:
@@ -126,10 +124,12 @@ def _schedule_watcher() -> None:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return
     try:
-        a = _app()
-        a.reminder_scheduler.add_job(
+        from services.context import get_ctx
+
+        c = get_ctx()
+        c.reminder_scheduler.add_job(
             poll_learning_mode_changes,
-            IntervalTrigger(seconds=POLL_INTERVAL_SECONDS, timezone=a.LOCAL_TIMEZONE),
+            IntervalTrigger(seconds=POLL_INTERVAL_SECONDS, timezone=c.local_timezone),
             id=LEARNING_MODE_JOB_ID,
             replace_existing=True,
         )
@@ -139,10 +139,11 @@ def _schedule_watcher() -> None:
 
 def _unschedule_watcher() -> None:
     try:
-        a = _app()
-        if hasattr(a, "reminder_scheduler") and a.reminder_scheduler is not None:
+        from services.context import get_ctx, has_ctx
+
+        if has_ctx() and get_ctx().reminder_scheduler is not None:
             with contextlib.suppress(Exception):
-                a.reminder_scheduler.remove_job(LEARNING_MODE_JOB_ID)
+                get_ctx().reminder_scheduler.remove_job(LEARNING_MODE_JOB_ID)
     except Exception:
         pass
 
@@ -365,7 +366,9 @@ def _process_session_updates(
     new_suggestions: list[dict[str, Any]] = []
     embed = None
     try:
-        embed = getattr(_app().memory_store, "embed", None)
+        from services.context import get_ctx, has_ctx
+
+        embed = getattr(get_ctx().memory_store, "embed", None) if has_ctx() else None
     except Exception:
         embed = None
 
@@ -473,15 +476,19 @@ def poll_learning_mode_changes() -> dict[str, Any] | None:
     )
     if result["new_notes"] and not os.environ.get("PYTEST_CURRENT_TEST"):
         try:
-            a = _app()
-            if a.is_frontend_active():
+            from services.context import get_ctx
+            from services.proactive_coach import get_active_frontend_chat_id, is_frontend_active
+            from services.reminders import _push_reminder_alert
+
+            c = get_ctx()
+            if is_frontend_active():
                 titles = ", ".join(f"**{n['title']}**" for n in result["new_notes"][:3])
                 msg = f"Learning Mode synced your updated code into Obsidian: {titles}."
-                target_chat = session.get("chat_id") or a.get_active_frontend_chat_id() or a.DEFAULT_CHAT_ID
-                if a.memory_store.chat_exists(target_chat):
+                target_chat = session.get("chat_id") or get_active_frontend_chat_id() or c.default_chat_id
+                if c.memory_store.chat_exists(target_chat):
                     n_key = f"obsidian-note-{session['id']}-{len(result['generated_notes'])}"
-                    a.memory_store.add_notification(target_chat, n_key, msg)
-                    a._push_reminder_alert({"id": n_key, "chat_id": target_chat, "text": msg}, msg)
+                    c.memory_store.add_notification(target_chat, n_key, msg)
+                    _push_reminder_alert({"id": n_key, "chat_id": target_chat, "text": msg}, msg)
         except Exception:
             pass
     return result
@@ -624,9 +631,10 @@ def stop_learning_mode(
     xp_awarded = 0
     if touched:
         try:
-            a = _app()
-            if hasattr(a.memory_store, "award_xp"):
-                a.memory_store.award_xp(SESSION_PRACTICE_XP, reason="Learning Mode study session")
+            from services.context import get_ctx, has_ctx
+
+            if has_ctx() and hasattr(get_ctx().memory_store, "award_xp"):
+                get_ctx().memory_store.award_xp(SESSION_PRACTICE_XP, reason="Learning Mode study session")
                 xp_awarded = SESSION_PRACTICE_XP
         except Exception:
             pass

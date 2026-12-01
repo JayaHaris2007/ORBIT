@@ -266,9 +266,9 @@ def _build_ollama_chat_payload(
     include_think: bool | None = None,
 ) -> tuple[str, dict[str, Any], int]:
     try:
-        import app as _app_mod
+        from services.context import get_ctx, has_ctx
 
-        base_url = getattr(_app_mod, "OLLAMA_URL", None) or os.environ.get(
+        base_url = (get_ctx().ollama_url if has_ctx() else None) or os.environ.get(
             "OLLAMA_URL", "http://127.0.0.1:11434"
         )
     except Exception:
@@ -320,9 +320,9 @@ def _inject_fallback_workspace_context(messages: list[dict[str, Any]]) -> None:
     if not user_prompt:
         return
     try:
-        import app as _app_mod
+        from services.llm import _productivity_context
 
-        extra = _app_mod._productivity_context(user_prompt)
+        extra = _productivity_context(user_prompt)
         if extra:
             messages[0] = {
                 **messages[0],
@@ -477,10 +477,11 @@ def _build_initial_messages(
 
     # Inject live workspace snapshot (tasks, habits, reminders, analytics, learning) for planning/advice/analytics prompts
     try:
-        import app as _app_mod
+        from services.llm import _productivity_context
+        from services.productivity_parsers import _is_advice_question, _normalize_command
 
-        norm_prompt = _app_mod._normalize_command(prompt).lower()
-        is_planning_or_multi = bool(_app_mod._is_advice_question(norm_prompt)) or bool(
+        norm_prompt = _normalize_command(prompt).lower()
+        is_planning_or_multi = bool(_is_advice_question(norm_prompt)) or bool(
             re.search(
                 r"\b(?:plan\w*|next\s+day|tomorrow|analytics?|stats?|overview|routine|timetable|schedule)\b",
                 norm_prompt,
@@ -488,7 +489,7 @@ def _build_initial_messages(
             )
         )
         if is_planning_or_multi:
-            workspace_snap = _app_mod._productivity_context(prompt, history=recent_history)
+            workspace_snap = _productivity_context(prompt, history=recent_history)
             if workspace_snap:
                 system_text += f"\n\nLive workspace snapshot:\n{workspace_snap}"
         else:

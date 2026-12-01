@@ -166,9 +166,10 @@ def load_all_models_eager(
                 metrics={"backend": "ollama", "model": ollama_model, "load_time": 0.0, "device": "ollama"},
             )
             try:
-                import app
+                from services.context import get_ctx, has_ctx
 
-                app._ollama_ready = True
+                if has_ctx():
+                    get_ctx().ollama_ready = True
             except Exception:
                 pass
         else:
@@ -180,9 +181,10 @@ def load_all_models_eager(
             log.warning(err_msg)
             REGISTRY.fail("llm", err_msg)
             try:
-                import app
+                from services.context import get_ctx, has_ctx
 
-                app._ollama_ready = False
+                if has_ctx():
+                    get_ctx().ollama_ready = False
             except Exception:
                 pass
 

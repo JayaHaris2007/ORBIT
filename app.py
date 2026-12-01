@@ -9,6 +9,7 @@ import os
 import secrets
 import sys
 import threading
+import types
 import warnings
 from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
@@ -18,7 +19,7 @@ from typing import Any
 import uvicorn
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
-from fastapi import FastAPI, HTTPException, Request, WebSocket
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -348,10 +349,117 @@ agent_deps = AgentDeps(
 )
 
 
+from services.auth import (
+    accept_ws_subprotocol as _accept_ws_subprotocol,  # noqa: F401
+)
+from services.auth import (
+    extract_http_token as _extract_http_token,
+)
+from services.auth import (
+    is_auth_rate_limited,
+    record_auth_failure,
+    ws_authorized,
+)
+from services.auth import (
+    safe_header_str as _safe_header_str,  # noqa: F401
+)
+from services.context import AppContext, set_ctx
+
+ctx = AppContext(
+    memory_store=memory_store,
+    reminder_scheduler=reminder_scheduler,
+    generation_lock=generation_lock,
+    confirmation_mgr=confirmation_mgr,
+    ws_manager=ws_manager,
+    agent_deps=agent_deps,
+    logger=LOGGER,
+    base_dir=BASE_DIR,
+    database_path=DATABASE_PATH,
+    tts_dir=TTS_DIR,
+    local_timezone=LOCAL_TIMEZONE,
+    local_timezone_name=LOCAL_TIMEZONE_NAME,
+    max_prompt_chars=MAX_PROMPT_CHARS,
+    max_new_tokens=MAX_NEW_TOKENS,
+    default_chat_id=DEFAULT_CHAT_ID,
+    api_token=os.environ.get("ORBIT_API_TOKEN", "").strip(),
+    ollama_url=OLLAMA_URL,
+    ollama_model=OLLAMA_MODEL,
+    ollama_num_ctx=OLLAMA_NUM_CTX,
+    ollama_keep_alive=OLLAMA_KEEP_ALIVE,
+    ollama_timeout=OLLAMA_TIMEOUT,
+    ollama_ready=_ollama_ready,
+    main_loop=MAIN_LOOP,
+    handle_local_command=_handle_local_command,
+    ensure_model_loaded=ensure_model_loaded,
+    generate_response=generate_response,
+    respond_with_tools=respond_with_tools,
+    run_agent_loop_stream=run_agent_loop_stream,
+    generate_tts_url=generate_tts_url,
+    run_existing_tts=run_existing_tts,
+    transcribe_pcm_bytes=transcribe_pcm_bytes,
+    ws_authorized=ws_authorized,
+    original_generate_response=_ORIGINAL_GENERATE_RESPONSE,
+    original_respond_with_tools=_ORIGINAL_RESPOND_WITH_TOOLS,
+)
+set_ctx(ctx)
+
+_CTX_FIELD_MAP: dict[str, str] = {
+    "memory_store": "memory_store",
+    "reminder_scheduler": "reminder_scheduler",
+    "generation_lock": "generation_lock",
+    "confirmation_mgr": "confirmation_mgr",
+    "ws_manager": "ws_manager",
+    "agent_deps": "agent_deps",
+    "LOGGER": "logger",
+    "BASE_DIR": "base_dir",
+    "DATABASE_PATH": "database_path",
+    "TTS_DIR": "tts_dir",
+    "LOCAL_TIMEZONE": "local_timezone",
+    "LOCAL_TIMEZONE_NAME": "local_timezone_name",
+    "MAX_PROMPT_CHARS": "max_prompt_chars",
+    "MAX_NEW_TOKENS": "max_new_tokens",
+    "DEFAULT_CHAT_ID": "default_chat_id",
+    "API_TOKEN": "api_token",
+    "OLLAMA_URL": "ollama_url",
+    "OLLAMA_MODEL": "ollama_model",
+    "OLLAMA_NUM_CTX": "ollama_num_ctx",
+    "OLLAMA_KEEP_ALIVE": "ollama_keep_alive",
+    "OLLAMA_TIMEOUT": "ollama_timeout",
+    "_ollama_ready": "ollama_ready",
+    "MAIN_LOOP": "main_loop",
+    "_handle_local_command": "handle_local_command",
+    "ensure_model_loaded": "ensure_model_loaded",
+    "generate_response": "generate_response",
+    "respond_with_tools": "respond_with_tools",
+    "run_agent_loop_stream": "run_agent_loop_stream",
+    "generate_tts_url": "generate_tts_url",
+    "run_existing_tts": "run_existing_tts",
+    "transcribe_pcm_bytes": "transcribe_pcm_bytes",
+    "ws_authorized": "ws_authorized",
+}
+
+
+class _SyncedAppModule(types.ModuleType):
+    """Keep legacy module-level `app.*` attribute reads/writes synced with `ctx`."""
+
+    def __getattribute__(self, name: str) -> Any:
+        if name in _CTX_FIELD_MAP:
+            return getattr(ctx, _CTX_FIELD_MAP[name])
+        return super().__getattribute__(name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        super().__setattr__(name, value)
+        if name in _CTX_FIELD_MAP:
+            setattr(ctx, _CTX_FIELD_MAP[name], value)
+
+
+sys.modules[__name__].__class__ = _SyncedAppModule
+
+
 @asynccontextmanager
-async def lifespan(_: FastAPI):
-    global MAIN_LOOP
-    MAIN_LOOP = asyncio.get_running_loop()
+async def lifespan(fastapi_app: FastAPI):
+    ctx.main_loop = asyncio.get_running_loop()
+    fastapi_app.state.ctx = ctx
     _cleanup_tts()
     from runtime.guard import acquire_model_process_lock, release_model_process_lock
 
@@ -411,6 +519,7 @@ API_TOKEN = os.environ.get("ORBIT_API_TOKEN", "").strip()
 _OPEN_PATHS = ("/health", "/api/health")
 
 app = FastAPI(title="ORBIT Backend", lifespan=lifespan)
+app.state.ctx = ctx
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ORBIT_CORS_ORIGINS,
@@ -418,43 +527,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-def _extract_http_token(request: Request) -> str:
-    header_tok = (request.headers.get("x-orbit-token") or "").strip()
-    if header_tok:
-        return header_tok
-    auth = (request.headers.get("authorization") or "").strip()
-    if auth.lower().startswith("bearer "):
-        return auth[7:].strip()
-    return ""
-
-
-def _safe_header_str(headers: Any, key: str) -> str:
-    if not isinstance(headers, dict) and not hasattr(headers, "get"):
-        return ""
-    # Avoid creating unawaited coroutines when tests pass AsyncMock WebSockets
-    if type(headers).__name__ == "AsyncMock":
-        return ""
-    val = headers.get(key)
-    return val.strip() if isinstance(val, str) else ""
-
-
-def _extract_ws_token(ws: WebSocket) -> str:
-    headers = getattr(ws, "headers", None)
-    header_tok = _safe_header_str(headers, "x-orbit-token")
-    if header_tok:
-        return header_tok
-    proto_header = _safe_header_str(headers, "sec-websocket-protocol")
-    for part in proto_header.split(","):
-        item = part.strip()
-        if item.startswith("orbit-token."):
-            return item[len("orbit-token.") :]
-    qp = getattr(ws, "query_params", None)
-    if type(qp).__name__ == "AsyncMock" or not hasattr(qp, "get"):
-        return ""
-    tok = qp.get("token", "")
-    return tok if isinstance(tok, str) else ""
 
 
 @app.middleware("http")
@@ -473,20 +545,16 @@ async def gemini_context_middleware(request: Request, call_next):
 
 @app.middleware("http")
 async def token_guard(request: Request, call_next):
-    if API_TOKEN and request.method != "OPTIONS" and not request.url.path.startswith(_OPEN_PATHS):
+    active_token = (ctx.api_token or "").strip()
+    if active_token and request.method != "OPTIONS" and not request.url.path.startswith(_OPEN_PATHS):
+        client_host = str(getattr(request.client, "host", None) or "unknown")
+        if is_auth_rate_limited(client_host):
+            return JSONResponse({"detail": "Too many failed authentication attempts"}, status_code=429)
         supplied = _extract_http_token(request)
-        if not secrets.compare_digest(supplied, API_TOKEN):
+        if not secrets.compare_digest(supplied, active_token):
+            record_auth_failure(client_host)
             return JSONResponse({"detail": "Unauthorized"}, status_code=401)
     return await call_next(request)
-
-
-async def ws_authorized(ws: WebSocket) -> bool:
-    if not API_TOKEN:
-        return True
-    ok = secrets.compare_digest(_extract_ws_token(ws), API_TOKEN)
-    if not ok:
-        await ws.close(code=1008)
-    return ok
 
 
 app.mount("/tts", StaticFiles(directory=str(TTS_DIR)), name="tts")

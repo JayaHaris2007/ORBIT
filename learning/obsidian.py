@@ -487,17 +487,19 @@ def _default_llm_for_notes(system_prompt: str, user_prompt: str) -> str | None:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return None
     try:
-        import app
+        from agent.gemini import gemini_chat_request, get_active_gemini_config
+        from services.context import get_ctx
+        from services.llm import _generate_ollama, _llm_available
 
-        if not app._llm_available():
+        if not _llm_available():
             return None
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ]
-        gemini_key, gemini_model = app.get_active_gemini_config()
+        gemini_key, gemini_model = get_active_gemini_config()
         if gemini_key:
-            resp = app.gemini_chat_request(
+            resp = gemini_chat_request(
                 messages,
                 api_key=gemini_key,
                 model=gemini_model,
@@ -506,8 +508,8 @@ def _default_llm_for_notes(system_prompt: str, user_prompt: str) -> str | None:
             content = ((resp.get("message") or {}).get("content") or "").strip()
             return content or None
 
-        with app.generation_lock:
-            content = app._generate_ollama(messages, 700)
+        with get_ctx().generation_lock:
+            content = _generate_ollama(messages, 700)
         return (content or "").strip() or None
     except Exception as exc:
         LOGGER.debug("Obsidian AI note generation fell back to structured template: %s", exc)

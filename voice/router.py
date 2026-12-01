@@ -7,9 +7,7 @@ import contextlib
 import json
 import logging
 import math
-import os
 import re
-import secrets
 import struct
 import time
 from collections.abc import Callable, Coroutine
@@ -17,59 +15,22 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Response, WebSocket, WebSocketDisconnect
 
+from services.auth import (
+    accept_ws_subprotocol as _accept_subprotocol,
+)
+from services.auth import (
+    extract_ws_token as _extract_ws_token,  # noqa: F401
+)
+from services.auth import (
+    safe_header_str as _safe_header_str,  # noqa: F401
+)
+from services.auth import (
+    ws_authorized,
+)
+from services.context import get_api_token as _active_api_token  # noqa: F401
+from services.context import get_ctx, has_ctx
+
 from . import config, sentences, session, stt, text_clean, tts
-
-
-def _active_api_token() -> str:
-    try:
-        import app
-
-        return str(getattr(app, "API_TOKEN", "") or "").strip()
-    except Exception:
-        return os.environ.get("ORBIT_API_TOKEN", "").strip()
-
-
-def _safe_header_str(headers: Any, key: str) -> str:
-    if not hasattr(headers, "get") or type(headers).__name__ == "AsyncMock":
-        return ""
-    val = headers.get(key)
-    return val.strip() if isinstance(val, str) else ""
-
-
-def _extract_ws_token(ws: WebSocket) -> str:
-    headers = getattr(ws, "headers", None)
-    header_tok = _safe_header_str(headers, "x-orbit-token")
-    if header_tok:
-        return header_tok
-    proto_header = _safe_header_str(headers, "sec-websocket-protocol")
-    for part in proto_header.split(","):
-        item = part.strip()
-        if item.startswith("orbit-token."):
-            return item[len("orbit-token.") :]
-    qp = getattr(ws, "query_params", None)
-    if not hasattr(qp, "get") or type(qp).__name__ == "AsyncMock":
-        return ""
-    tok = qp.get("token", "")
-    return tok if isinstance(tok, str) else ""
-
-
-async def ws_authorized(ws: WebSocket) -> bool:
-    token = _active_api_token()
-    if not token:
-        return True
-    ok = secrets.compare_digest(_extract_ws_token(ws), token)
-    if not ok:
-        await ws.close(code=1008)
-    return ok
-
-
-def _accept_subprotocol(ws: WebSocket) -> str | None:
-    proto_header = _safe_header_str(getattr(ws, "headers", None), "sec-websocket-protocol")
-    for part in proto_header.split(","):
-        if part.strip() == "orbit-v1":
-            return "orbit-v1"
-    return None
-
 
 log = logging.getLogger("spidey.voice.router")
 
@@ -112,11 +73,10 @@ def _read_speak_setting() -> bool:
     try:
         from learning import progress, schema
 
-        if not schema.is_initialized():
-            import app
-
-            if getattr(app, "DATABASE_PATH", None):
-                schema.init(app.DATABASE_PATH)
+        if not schema.is_initialized() and has_ctx():
+            db_path = get_ctx().database_path
+            if db_path:
+                schema.init(db_path)
         val = progress.get_setting("voice_speak_enabled", None)
         if val is not None:
             return val == "1"
@@ -131,11 +91,10 @@ def _write_speak_setting(enabled: bool) -> None:
     try:
         from learning import progress, schema
 
-        if not schema.is_initialized():
-            import app
-
-            if getattr(app, "DATABASE_PATH", None):
-                schema.init(app.DATABASE_PATH)
+        if not schema.is_initialized() and has_ctx():
+            db_path = get_ctx().database_path
+            if db_path:
+                schema.init(db_path)
         progress.set_setting("voice_speak_enabled", "1" if enabled else "0")
     except Exception:
         pass
