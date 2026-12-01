@@ -229,6 +229,44 @@ _LEARNING_CODE_SUGGESTION_ACTION_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+_LEARNING_MODE_ON_PATTERN = re.compile(
+    r"^(?:turn\s+on|switch\s+on|start|enable|activate|begin|enter|open)\s+"
+    r"(?:my\s+|the\s+)?(?:learning|study)\s+(?:mode|session)"
+    r"(?:\s+(?:for|on|in)\s+(?P<roadmap>.+))?$"
+    r"|^(?:learning|study)\s+(?:mode|session)\s+on(?:\s+(?:for|on|in)\s+(?P<roadmap2>.+))?$",
+    re.IGNORECASE,
+)
+
+_LEARNING_MODE_OFF_PATTERN = re.compile(
+    r"^(?:turn\s+off|switch\s+off|stop|disable|deactivate|end|exit|close|finish)\s+"
+    r"(?:my\s+|the\s+)?(?:learning|study)\s+(?:mode|session)$"
+    r"|^(?:learning|study)\s+(?:mode|session)\s+off$"
+    r"|^(?:i(?:'m| am)\s+done|done|finished)\s+(?:studying|with\s+(?:my\s+)?(?:learning|study)\s+(?:mode|session))$",
+    re.IGNORECASE,
+)
+
+_LEARNING_MODE_STATUS_PATTERN = re.compile(
+    r"^(?:(?:check|show|what(?:'s| is))\s+(?:the\s+|my\s+)?)?(?:learning|study)\s+(?:mode|session)\s+status$"
+    r"|^is\s+(?:my\s+)?(?:learning|study)\s+(?:mode|session)\s+(?:on|active|running|off)$",
+    re.IGNORECASE,
+)
+
+_OBSIDIAN_LINK_VAULT_RAW_PATTERN = re.compile(
+    r"^(?:link|connect|attach|set|use)\s+(?:(?:my|the)\s+)?obsidian\s+(?:vault|folder)\s+"
+    r"(?:to\s+|at\s+)?(?P<path>(?:[A-Za-z]:\\[^\n]+?|/[^\n]+?|\"[^\"]+\"|'[^']+'))[.!?]*$",
+    re.IGNORECASE,
+)
+
+_OBSIDIAN_SYNC_PATTERN = re.compile(
+    r"^(?:gen[ae]{1,2}r[ae]{1,2}t\w*|geanrat\w*|genrat\w*|sync|update|refresh|create|make|write)\s+"
+    r"(?:(?:my|the|all)\s+)?(?:obsidian\s+)?(?:study\s+)?notes?"
+    r"(?:\s+(?:from|for|in|to|of|till|until|up\s+to|about|on)\s+(?:(?:my|the|all)\s+)?(?P<roadmap>.+?))?"
+    r"(?:\s+(?:now|in\s+obsidian|to\s+obsidian))?$"
+    r"|^(?:sync|update|refresh)\s+(?:my\s+|the\s+)?obsidian(?:\s+vault)?(?:\s+for\s+(?P<roadmap2>.+))?$"
+    r"|^(?:check|scan)\s+(?:my\s+|for\s+)?(?:any\s+)?code\s+updates?(?:\s+(?:and\s+generate\s+notes?|now))?$",
+    re.IGNORECASE,
+)
+
 _STOP_ASKING_PATTERN = re.compile(
     r"^(?:(?:no|nope|nah|ok|okay|please|just|simply)\s+)*"
     r"(?:don'?t|do\s+not|stop|quit)\s+"
@@ -859,7 +897,101 @@ def _learning_command(
         except ValueError as err:
             return (str(err), "local-learning")
 
+    # 1c. Link Obsidian vault path (parse raw prompt before punctuation normalization)
+    obs_link_match = _OBSIDIAN_LINK_VAULT_RAW_PATTERN.fullmatch(raw_stripped)
+    if obs_link_match:
+        raw_vault = obs_link_match.group("path").strip().strip("\"'")
+        try:
+            from learning import obsidian as learning_obsidian
+
+            cfg = learning_obsidian.set_obsidian_config(raw_vault, organize_now=True)
+            return (
+                f"Linked Obsidian vault `{cfg['vault_path']}` (notes folder: `{cfg['subfolder']}`). "
+                "Turn on **Learning Mode** anytime to generate and organize study notes from your code!",
+                "local-learning",
+            )
+        except ValueError as err:
+            return (str(err), "local-learning")
+
     normalized = _app()._normalize_command(prompt)
+
+    # 1d. Learning Mode ON / OFF / Status (works identically via Chat, Voice, and Live Mode)
+    lm_on_match = _LEARNING_MODE_ON_PATTERN.fullmatch(normalized)
+    if lm_on_match:
+        rm_ref = (lm_on_match.group("roadmap") or lm_on_match.group("roadmap2") or "").strip()
+        try:
+            from learning import learning_mode as lm
+
+            rm_id = None
+            if rm_ref:
+                roadmap = _resolve_roadmap_from_context_or_ref(rm_ref, chat_id)
+                if roadmap is None:
+                    return _learning_unknown_roadmap_reply(rm_ref)
+                rm_id = int(roadmap["id"])
+            res = lm.start_learning_mode(roadmap_id=rm_id, chat_id=chat_id)
+            return (res["message"], "local-learning")
+        except ValueError as err:
+            return (str(err), "local-learning")
+
+    if _LEARNING_MODE_OFF_PATTERN.fullmatch(normalized):
+        from learning import learning_mode as lm
+
+        res = lm.stop_learning_mode(generate_notes=True, use_ai=True)
+        return (res["message"], "local-learning")
+
+    if _LEARNING_MODE_STATUS_PATTERN.fullmatch(normalized):
+        from learning import learning_mode as lm
+
+        st = lm.get_learning_mode_status()
+        if st["active"]:
+            return (
+                f"Learning Mode is **ON** for **{st['roadmap_name']}** "
+                f"({st['elapsed_minutes']} min elapsed, {len(st['touched_files'])} file(s) changed, "
+                f"{len(st['generated_notes'])} Obsidian note(s) updated).",
+                "local-learning",
+            )
+        obs_info = (
+            f"Obsidian vault `{st['obsidian']['vault_name']}` is linked."
+            if st["obsidian"]["configured"]
+            else "No Obsidian vault linked yet."
+        )
+        return (f"Learning Mode is currently **OFF**. {obs_info}", "local-learning")
+
+    obs_sync_match = _OBSIDIAN_SYNC_PATTERN.fullmatch(normalized)
+    if obs_sync_match:
+        rm_ref = (obs_sync_match.group("roadmap") or obs_sync_match.group("roadmap2") or "").strip()
+        try:
+            from learning import learning_mode as lm, obsidian as learning_obsidian
+
+            # Only treat rm_ref as a specific roadmap if it's NOT a general catch-all phrase
+            # like "concepts till I completed and DSA problems I solved" or "my code".
+            generic_phrase = bool(
+                not rm_ref
+                or re.search(
+                    r"\b(?:code|obsidian|concepts?|completed|learned|learnt|solved|problems?|so\s+far|everything|all|till|until|up\s+to|this|it)\b",
+                    rm_ref,
+                    re.IGNORECASE,
+                )
+            )
+            matched_rm = None if generic_phrase else _resolve_roadmap_from_context_or_ref(rm_ref, chat_id)
+            if matched_rm is not None:
+                res = learning_obsidian.sync_roadmap_to_obsidian(int(matched_rm["id"]), use_ai=True)
+                titles = [n["title"] for n in (res.get("written") or [])]
+                if titles:
+                    return (
+                        f"Generated/updated Obsidian notes for **{matched_rm['name']}**: "
+                        + ", ".join(f"**{t}**" for t in titles[:8])
+                        + ".",
+                        "local-learning",
+                    )
+                return (
+                    f"Checked **{matched_rm['name']}** — `_Roadmap Index.md` is synced and all practiced/completed topic notes are already up to date.",
+                    "local-learning",
+                )
+            res = lm.sync_learning_mode_now(force=False, use_ai=True)
+            return (res["message"], "local-learning")
+        except ValueError as err:
+            return (str(err), "local-learning")
 
     # Natural dismissal / follow-up to proactive code completion check-ins
     sugg_followup = _handle_code_suggestion_followup(normalized, chat_id)

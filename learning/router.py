@@ -15,7 +15,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
 
-from . import classifier, code_rag, progress, schema
+from . import classifier, code_rag, learning_mode, obsidian, progress, schema
 
 LOGGER = logging.getLogger("spidey.learning.api")
 
@@ -534,3 +534,147 @@ def search_code_rag_endpoint(payload: schema.CodeRagQueryIn = Body(...)) -> dict
         embed=_shared_embedder(),
     )
     return {"query": payload.query, "results": hits}
+
+
+# ---------------------------------------------------------------------------
+# Obsidian Vault Integration & Code-to-Note Sync
+# ---------------------------------------------------------------------------
+
+
+@router.get("/obsidian")
+def get_obsidian_status(roadmap_id: int | None = Query(None)) -> dict[str, Any]:
+    cfg = obsidian.get_obsidian_config()
+    cfg["notes"] = obsidian.list_obsidian_notes(roadmap_id=roadmap_id)
+    return cfg
+
+
+@router.put("/obsidian")
+def set_obsidian_vault(payload: schema.ObsidianConfigIn = Body(...)) -> dict[str, Any]:
+    try:
+        cfg = obsidian.set_obsidian_config(
+            payload.vault_path,
+            subfolder=payload.subfolder,
+            auto_idle_generate=payload.auto_idle_generate,
+            organize_now=payload.organize_now,
+        )
+        cfg["notes"] = obsidian.list_obsidian_notes()
+        return cfg
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from err
+
+
+@router.patch("/obsidian")
+def patch_obsidian_preferences(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    auto_idle = payload.get("auto_idle_generate")
+    subfolder = payload.get("subfolder")
+    cfg = obsidian.update_obsidian_preferences(
+        auto_idle_generate=bool(auto_idle) if isinstance(auto_idle, bool) else None,
+        subfolder=str(subfolder) if isinstance(subfolder, str) and subfolder.strip() else None,
+    )
+    cfg["notes"] = obsidian.list_obsidian_notes()
+    return cfg
+
+
+@router.delete("/obsidian")
+def unlink_obsidian_vault() -> dict[str, Any]:
+    return obsidian.clear_obsidian_config()
+
+
+@router.post("/obsidian/sync")
+def sync_obsidian_endpoint(payload: schema.ObsidianSyncIn = Body(default_factory=schema.ObsidianSyncIn)) -> dict[str, Any]:
+    try:
+        if payload.roadmap_id is not None:
+            _get_roadmap(payload.roadmap_id)
+            res = obsidian.sync_roadmap_to_obsidian(
+                payload.roadmap_id,
+                topic_id=payload.topic_id,
+                force=payload.force,
+                use_ai=payload.use_ai,
+            )
+            res["notes"] = obsidian.list_obsidian_notes(roadmap_id=payload.roadmap_id)
+            return res
+        return obsidian.sync_all_roadmaps_to_obsidian(
+            force=payload.force,
+            use_ai=payload.use_ai,
+        )
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from err
+
+
+@router.post("/obsidian/notes")
+def append_obsidian_note_endpoint(payload: schema.ObsidianNoteAppendIn = Body(...)) -> dict[str, Any]:
+    try:
+        return obsidian.append_user_note(
+            payload.title,
+            payload.content,
+            roadmap_id=payload.roadmap_id,
+            roadmap_name=payload.roadmap_name,
+        )
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from err
+
+
+@router.post("/obsidian/search")
+def search_obsidian_endpoint(payload: schema.ObsidianSearchIn = Body(...)) -> dict[str, Any]:
+    hits = obsidian.search_obsidian_notes(
+        payload.query,
+        roadmap_id=payload.roadmap_id,
+        limit=payload.limit,
+    )
+    return {"query": payload.query, "results": hits}
+
+
+@router.post("/obsidian/open")
+def open_obsidian_endpoint(payload: dict[str, Any] | None = Body(default=None)) -> dict[str, Any]:
+    rel_note = (payload or {}).get("rel_note_path") if isinstance(payload, dict) else None
+    try:
+        return obsidian.open_in_obsidian(rel_note_path=rel_note)
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from err
+
+
+# ---------------------------------------------------------------------------
+# Learning Mode (Active Study Session ON/OFF)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/mode")
+def get_learning_mode_endpoint() -> dict[str, Any]:
+    return learning_mode.get_learning_mode_status()
+
+
+@router.post("/mode/start")
+def start_learning_mode_endpoint(
+    payload: schema.LearningModeStartIn = Body(default_factory=schema.LearningModeStartIn),
+) -> dict[str, Any]:
+    try:
+        return learning_mode.start_learning_mode(
+            roadmap_id=payload.roadmap_id,
+            roadmap_ref=payload.roadmap,
+            chat_id=payload.chat_id,
+        )
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from err
+
+
+@router.post("/mode/stop")
+def stop_learning_mode_endpoint(
+    payload: schema.LearningModeStopIn = Body(default_factory=schema.LearningModeStopIn),
+) -> dict[str, Any]:
+    return learning_mode.stop_learning_mode(
+        generate_notes=payload.generate_notes,
+        use_ai=payload.use_ai,
+    )
+
+
+@router.post("/mode/sync")
+def sync_learning_mode_endpoint(
+    payload: schema.LearningModeSyncIn = Body(default_factory=schema.LearningModeSyncIn),
+) -> dict[str, Any]:
+    try:
+        return learning_mode.sync_learning_mode_now(
+            force=payload.force,
+            use_ai=payload.use_ai,
+        )
+    except ValueError as err:
+        raise HTTPException(400, str(err)) from err

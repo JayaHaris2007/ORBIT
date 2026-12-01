@@ -61,7 +61,8 @@ SOURCE_EXTENSIONS: dict[str, str] = {
 COMPILED_ARTIFACT_EXTS = (".exe", ".out", ".o", ".obj", ".class")
 
 IGNORED_DIRS = {
-    ".git", ".vscode", ".idea", "node_modules", "__pycache__", ".venv", "venv",
+    ".git", ".vscode", ".idea", ".obsidian", ".trash", ".stfolder",
+    "node_modules", "__pycache__", ".venv", "venv",
     "env", "build", "dist", "target", "bin", "obj", ".pytest_cache", ".mypy_cache",
     ".ruff_cache", "cmake-build-debug", "cmake-build-release",
 }

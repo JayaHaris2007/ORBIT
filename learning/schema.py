@@ -106,6 +106,49 @@ class CodeRagQueryIn(BaseModel):
     roadmap_id: int | None = None
     limit: int = Field(default=5, ge=1, le=15)
 
+
+class ObsidianConfigIn(BaseModel):
+    vault_path: str = Field(min_length=1, max_length=1000)
+    subfolder: str = Field(default="Learning", min_length=1, max_length=120)
+    auto_idle_generate: StrictBool = True
+    organize_now: StrictBool = True
+
+
+class ObsidianSyncIn(BaseModel):
+    roadmap_id: int | None = None
+    topic_id: int | None = None
+    force: StrictBool = False
+    use_ai: StrictBool = True
+
+
+class ObsidianNoteAppendIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    content: str = Field(min_length=1, max_length=8000)
+    roadmap_id: int | None = None
+    roadmap_name: str | None = None
+
+
+class ObsidianSearchIn(BaseModel):
+    query: str = Field(min_length=1, max_length=500)
+    roadmap_id: int | None = None
+    limit: int = Field(default=5, ge=1, le=15)
+
+
+class LearningModeStartIn(BaseModel):
+    roadmap_id: int | None = None
+    roadmap: str | None = None
+    chat_id: str | None = None
+
+
+class LearningModeStopIn(BaseModel):
+    generate_notes: StrictBool = True
+    use_ai: StrictBool = True
+
+
+class LearningModeSyncIn(BaseModel):
+    force: StrictBool = False
+    use_ai: StrictBool = True
+
 _database_path: Path | None = None
 _local = threading.local()
 _open_connections: list[tuple[int, sqlite3.Connection]] = []
@@ -277,6 +320,39 @@ def init(database_path: Path) -> None:
             );
             CREATE INDEX IF NOT EXISTS topic_code_evidence_state_idx
                 ON topic_code_evidence(suggestion_state, roadmap_id);
+            CREATE TABLE IF NOT EXISTS obsidian_note_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                roadmap_id INTEGER NOT NULL REFERENCES roadmaps(id)
+                    ON DELETE CASCADE,
+                topic_id INTEGER REFERENCES topics(id)
+                    ON DELETE SET NULL,
+                rel_note_path TEXT NOT NULL,
+                source_hash TEXT NOT NULL DEFAULT '',
+                source_files_json TEXT NOT NULL DEFAULT '[]',
+                used_ai INTEGER NOT NULL DEFAULT 0,
+                last_generated_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(roadmap_id, rel_note_path)
+            );
+            CREATE INDEX IF NOT EXISTS obsidian_note_records_roadmap_idx
+                ON obsidian_note_records(roadmap_id, topic_id);
+            CREATE TABLE IF NOT EXISTS learning_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                roadmap_id INTEGER REFERENCES roadmaps(id)
+                    ON DELETE SET NULL,
+                roadmap_name TEXT NOT NULL DEFAULT '',
+                chat_id TEXT NOT NULL DEFAULT '',
+                active INTEGER NOT NULL DEFAULT 1,
+                started_at TEXT NOT NULL,
+                ended_at TEXT,
+                baseline_hashes_json TEXT NOT NULL DEFAULT '{}',
+                processed_hashes_json TEXT NOT NULL DEFAULT '{}',
+                touched_files_json TEXT NOT NULL DEFAULT '[]',
+                generated_notes_json TEXT NOT NULL DEFAULT '[]',
+                summary TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS learning_sessions_active_idx
+                ON learning_sessions(active, id DESC);
             """
         )
         # Optional FTS5 virtual table for fast BM25 code RAG retrieval

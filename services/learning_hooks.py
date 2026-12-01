@@ -212,6 +212,12 @@ def init_learning_module(provider: str = "local") -> bool:
         _app().learning_roadmaps.load_seeds()
         _app()._schedule_weekly_learning_nudge(provider)
         _schedule_folder_sync(provider)
+        try:
+            from learning import learning_mode
+
+            learning_mode.restore_learning_mode_watcher()
+        except Exception:
+            pass
         # Run a quick initial non-blocking sync on startup so RAG & insights stay fresh
         if not os.environ.get("PYTEST_CURRENT_TEST"):
             _run_learning_hook(_sync_learning_folders_background)
