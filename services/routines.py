@@ -139,7 +139,11 @@ def fire_routine_step(step_id: int, now: datetime | None = None) -> dict[str, An
 
     if frontend_open:
         active_cid = a.get_active_frontend_chat_id()
-        if active_cid and a.memory_store.chat_exists(active_cid) and not a.memory_store.get_external_session(active_cid):
+        if (
+            active_cid
+            and a.memory_store.chat_exists(active_cid)
+            and not a.memory_store.get_external_session(active_cid)
+        ):
             target_chat = active_cid
         else:
             local_ids = a.memory_store.list_local_chat_ids()

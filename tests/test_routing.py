@@ -13,21 +13,9 @@ def test_habit_list_detector_true_cases():
 
 
 def test_habit_list_detector_advice_false_cases():
-    assert (
-        app._is_habit_list_request(
-            "what new habits do i need to add to improve myself"
-        )
-        is False
-    )
-    assert (
-        app._is_habit_list_request(
-            "my habits and what should i do to improve"
-        )
-        is False
-    )
-    assert (
-        app._is_habit_list_request("what do you think about my habits") is False
-    )
+    assert app._is_habit_list_request("what new habits do i need to add to improve myself") is False
+    assert app._is_habit_list_request("my habits and what should i do to improve") is False
+    assert app._is_habit_list_request("what do you think about my habits") is False
 
 
 def test_task_list_detector_cases():
@@ -61,9 +49,7 @@ def test_task_create_extracts_and_saves_due_dates(temp_db):
     assert tasks[0]["due_at"].startswith("2026-11-20")
 
     # DMY date where day <= 12 (05-12-2026 -> 2026-12-05, not May 12) + priority
-    app._handle_local_command(
-        "add task submit DBMS lab on 05-12-2026 high priority", chat["id"]
-    )
+    app._handle_local_command("add task submit DBMS lab on 05-12-2026 high priority", chat["id"])
     tasks = app.memory_store.list_tasks(include_completed=True)
     dbms_task = next(t for t in tasks if t["title"] == "submit DBMS lab")
     assert dbms_task["priority"] == "high"
@@ -74,4 +60,3 @@ def test_task_create_extracts_and_saves_due_dates(temp_db):
     tasks = app.memory_store.list_tasks(include_completed=True)
     milk_task = next(t for t in tasks if t["title"] == "buy milk")
     assert milk_task["due_at"] is None
-

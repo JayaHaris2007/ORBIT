@@ -144,9 +144,7 @@ def test_voice_auto_leave_when_channel_empty():
         vc.is_listening = MagicMock(return_value=False)
         vc.channel = SimpleNamespace(name="General", members=[bot_member])
 
-        session = GuildVoiceSession(
-            manager, human_member.guild, vc, None, asyncio.get_running_loop()
-        )
+        session = GuildVoiceSession(manager, human_member.guild, vc, None, asyncio.get_running_loop())
         manager.sessions[777] = session
 
         await manager.handle_voice_state_update(
@@ -197,7 +195,9 @@ def test_davey_02_welcome_and_execute_transition_hooks():
         # 2. MLS_ANNOUNCE_COMMIT_TRANSITION with transition_id = 7 -> prepares & sends transition_ready
         dave_mock.reset_mock()
         dave_mock.process_commit.return_value = True
-        commit_msg = struct.pack(">HBH", 2, _SpideyVoiceWebSocket.MLS_ANNOUNCE_COMMIT_TRANSITION, 7) + b"commit-bytes"
+        commit_msg = (
+            struct.pack(">HBH", 2, _SpideyVoiceWebSocket.MLS_ANNOUNCE_COMMIT_TRANSITION, 7) + b"commit-bytes"
+        )
         await ws.received_binary_message(commit_msg)
         dave_mock.process_commit.assert_called_once_with(b"commit-bytes")
         dave_mock.prepare_transition.assert_called_once_with(7, 1)

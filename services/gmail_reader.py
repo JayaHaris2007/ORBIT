@@ -80,6 +80,7 @@ class GmailNotConnected(RuntimeError):
 # Config / token storage
 # ---------------------------------------------------------------------------
 
+
 def _load_client_config() -> dict[str, Any]:
     if not CLIENT_SECRET_PATH.is_file():
         raise GmailNotConnected(
@@ -133,6 +134,7 @@ def disconnect() -> bool:
 # OAuth (installed-app loopback flow with PKCE)
 # ---------------------------------------------------------------------------
 
+
 def _post_form(url: str, fields: dict[str, str]) -> dict[str, Any]:
     body = urllib.parse.urlencode(fields).encode("utf-8")
     req = urllib.request.Request(
@@ -181,18 +183,22 @@ def run_oauth_flow(open_browser: bool = True, timeout_seconds: int = 300) -> dic
 
     server = HTTPServer(("127.0.0.1", 0), _Handler)
     redirect_uri = f"http://127.0.0.1:{server.server_port}"
-    auth_url = cfg.get("auth_uri", AUTH_URI) + "?" + urllib.parse.urlencode(
-        {
-            "client_id": cfg["client_id"],
-            "redirect_uri": redirect_uri,
-            "response_type": "code",
-            "scope": SCOPE,
-            "access_type": "offline",
-            "prompt": "consent",
-            "state": state,
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-        }
+    auth_url = (
+        cfg.get("auth_uri", AUTH_URI)
+        + "?"
+        + urllib.parse.urlencode(
+            {
+                "client_id": cfg["client_id"],
+                "redirect_uri": redirect_uri,
+                "response_type": "code",
+                "scope": SCOPE,
+                "access_type": "offline",
+                "prompt": "consent",
+                "state": state,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            }
+        )
     )
 
     print("\nOpen this URL to connect ORBIT to Gmail (read-only):\n")
@@ -227,7 +233,9 @@ def run_oauth_flow(open_browser: bool = True, timeout_seconds: int = 300) -> dic
         },
     )
     if not token.get("refresh_token"):
-        raise RuntimeError("Google did not return a refresh token. Remove ORBIT's access in your Google account and retry.")
+        raise RuntimeError(
+            "Google did not return a refresh token. Remove ORBIT's access in your Google account and retry."
+        )
     token["expires_at"] = time.time() + float(token.get("expires_in", 3600)) - 60
     _save_token(token)
     return token
@@ -276,6 +284,7 @@ def _api_get(path: str, params: dict[str, Any] | list[tuple[str, str]] | None = 
 # Spam / bulk-mail filtering
 # ---------------------------------------------------------------------------
 
+
 def _blocked_senders() -> list[str]:
     raw = os.environ.get("ORBIT_GMAIL_BLOCK_SENDERS", "")
     return [s.strip().lower() for s in raw.split(",") if s.strip()]
@@ -311,6 +320,7 @@ def spam_reason(email: dict[str, Any]) -> str | None:
 # ---------------------------------------------------------------------------
 # Fetch & summarize
 # ---------------------------------------------------------------------------
+
 
 def _header(headers: list[dict[str, str]], name: str) -> str:
     low = name.lower()
@@ -421,7 +431,11 @@ def format_email_summary(result: dict[str, Any], heading: bool = True) -> str:
     if not emails:
         return f"📭 No new important emails{spam_note}."
 
-    lines = [f"📬 **{len(emails)} new email{'s' if len(emails) != 1 else ''} worth a look**{spam_note}:"] if heading else []
+    lines = (
+        [f"📬 **{len(emails)} new email{'s' if len(emails) != 1 else ''} worth a look**{spam_note}:"]
+        if heading
+        else []
+    )
     for e in emails:
         star = "⭐ " if "IMPORTANT" in (e.get("labels") or []) or "STARRED" in (e.get("labels") or []) else ""
         when = f" · {e['received']}" if e.get("received") else ""

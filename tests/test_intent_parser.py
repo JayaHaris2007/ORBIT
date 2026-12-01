@@ -20,6 +20,7 @@ def chat_id(temp_db):
 # 1. TASK CREATION PHRASINGS
 # -------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "prompt,expected_title,expected_priority",
     [
@@ -50,6 +51,7 @@ def test_task_create_intents(chat_id, temp_db, prompt, expected_title, expected_
 # -------------------------------------------------------------------------
 # 2. TASK LISTING PHRASINGS
 # -------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "prompt",
@@ -85,6 +87,7 @@ def test_task_list_completed_intents(chat_id, temp_db):
 # -------------------------------------------------------------------------
 # 3. TASK UPDATE, RENAME, & REOPEN PHRASINGS
 # -------------------------------------------------------------------------
+
 
 def test_task_update_priority_intent(chat_id, temp_db):
     task = temp_db.create_task("Fix UI bug", priority="low")
@@ -127,6 +130,7 @@ def test_task_reopen_intent(chat_id, temp_db):
 # -------------------------------------------------------------------------
 # 4. TASK COMPLETION & DELETION PHRASINGS
 # -------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "phrase_template",
@@ -171,6 +175,7 @@ def test_task_delete_phrasings(chat_id, temp_db, phrase_template):
 # -------------------------------------------------------------------------
 # 5. HABIT CREATION, LISTING, LOGGING, & MUTATION PHRASINGS
 # -------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "prompt,expected_name",
@@ -254,6 +259,7 @@ def test_generic_completion_target(chat_id, temp_db):
 # 6. REMINDER PHRASINGS (RELATIVE, DAY-PART, RECURRING)
 # -------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "prompt,expected_text",
     [
@@ -294,6 +300,7 @@ def test_reminder_list_and_cancel_intents(chat_id, temp_db):
 # 7. GREETINGS, INTROS, & NEAR-MISS CLARIFICATIONS
 # -------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "prompt,expected_provider",
     [
@@ -331,6 +338,7 @@ def test_reminder_near_miss_clarification(chat_id, prompt, expected_in_clarifica
 # 8. AMBIGUOUS / CONVERSATIONAL PHRASES (FALLBACK TO QWEN)
 # -------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "prompt",
     [
@@ -352,6 +360,7 @@ def test_conversational_queries_fall_through(chat_id, prompt):
 # -------------------------------------------------------------------------
 # 9. CONTEXTUAL PRONOUNS, BARE KEYWORDS, & NATURAL DISCORD LOG REGRESSIONS
 # -------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize("prompt", ["habits", "my habits", "habits today", "pending habits"])
 def test_bare_habit_keywords(chat_id, temp_db, prompt):
@@ -411,14 +420,8 @@ def test_fuzzy_habit_completion_typo(chat_id, temp_db):
 
 
 def test_web_search_suffix_parsing():
-    assert (
-        app._parse_web_search_query("What are latest news in India web search")
-        == "latest news in India"
-    )
-    assert (
-        app._parse_web_search_query("Search for latest news in india")
-        == "latest news in india"
-    )
+    assert app._parse_web_search_query("What are latest news in India web search") == "latest news in India"
+    assert app._parse_web_search_query("Search for latest news in india") == "latest news in india"
 
 
 def test_notes_and_memory_local_commands(chat_id, temp_db):
@@ -628,7 +631,3 @@ def test_contextual_i_mean_all_followup(chat_id, temp_db):
     assert res2 is not None
     assert res2[1] == "local-habit-manager"
     assert all(len(h["completed_dates"]) == 0 for h in temp_db.list_habits())
-
-
-
-

@@ -125,4 +125,3 @@ def test_destructive_delete_memory_confirmation(dummy_deps):
     assert handled is True
     assert "dark mode" in reply
     dummy_deps.memory_store.delete_memory.assert_called_once_with(8)
-

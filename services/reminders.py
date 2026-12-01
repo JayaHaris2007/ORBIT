@@ -23,19 +23,23 @@ def _app():
 def _push_reminder_alert(reminder: dict[str, Any], content: str) -> None:
     if _app().MAIN_LOOP is None or not _app().ws_manager.active:
         return
+
     async def _go() -> None:
         try:
             audio_url = await _app().generate_tts_url(content)
-            await _app().ws_manager.broadcast({
-                "type": "reminder_alert",
-                "reminder_id": reminder["id"],
-                "text": content,
-                "audio_url": audio_url,
-                "reminders": _app()._live_reminders(),
-                "chat_id": reminder.get("chat_id"),
-            })
+            await _app().ws_manager.broadcast(
+                {
+                    "type": "reminder_alert",
+                    "reminder_id": reminder["id"],
+                    "text": content,
+                    "audio_url": audio_url,
+                    "reminders": _app()._live_reminders(),
+                    "chat_id": reminder.get("chat_id"),
+                }
+            )
         except Exception as exc:
             logging.getLogger("orbit007").warning("Failed in _push_reminder_alert: %s", exc)
+
     try:
         asyncio.run_coroutine_threadsafe(_go(), _app().MAIN_LOOP)
     except Exception as exc:
@@ -59,9 +63,7 @@ def _run_reminder(reminder_id: str) -> None:
         _app().memory_store.cancel_reminder(reminder_id)
 
 
-def _recommend_next_task(
-    chat_id: str, completed_task_title: str | None = None
-) -> None:
+def _recommend_next_task(chat_id: str, completed_task_title: str | None = None) -> None:
     """Use the LLM to recommend the next task, delivered as a notification."""
     if not chat_id:
         return
@@ -82,9 +84,7 @@ def _recommend_next_task(
         else:
             return
     else:
-        task_list = "\n".join(
-            f"- [{t['priority']}] {t['title']}" for t in tasks[:5]
-        )
+        task_list = "\n".join(f"- [{t['priority']}] {t['title']}" for t in tasks[:5])
         if completed_task_title:
             llm_prompt = (
                 "Write one short, encouraging message as ORBIT, a warm personal "
@@ -116,15 +116,12 @@ def _recommend_next_task(
     except Exception as error:
         _app().LOGGER.warning("Task recommendation generation failed: %s", error)
         if not tasks:
-            content = (
-                f"You've completed \"{completed_task_title}\" and cleared all "
-                f"your tasks. Well done!"
-            )
+            content = f'You\'ve completed "{completed_task_title}" and cleared all your tasks. Well done!'
         else:
             next_task = tasks[0]
             if completed_task_title:
                 content = (
-                    f"Done with \"{completed_task_title}\"! "
+                    f'Done with "{completed_task_title}"! '
                     f"Next up: {next_task['title']} "
                     f"({next_task['priority']} priority)."
                 )
@@ -154,13 +151,9 @@ def _schedule_reminder(reminder: dict[str, Any]) -> None:
         return
     recurrence = (reminder.get("recurrence") or "").lower().strip()
     if recurrence:
-        match = re.fullmatch(
-            r"every\s+(?:(\d+)\s+)?(minute|hour|day|week)s?", recurrence
-        )
+        match = re.fullmatch(r"every\s+(?:(\d+)\s+)?(minute|hour|day|week)s?", recurrence)
         if not match:
-            raise ValueError(
-                "Recurrence must look like 'every day' or 'every 2 hours'."
-            )
+            raise ValueError("Recurrence must look like 'every day' or 'every 2 hours'.")
         amount, unit = int(match.group(1) or 1), match.group(2)
         _app().reminder_scheduler.add_job(
             _app()._run_reminder,
@@ -193,9 +186,7 @@ def _validate_recurrence(recurrence: str | None) -> None:
         r"every\s+(?:(\d+)\s+)?(minute|hour|day|week)s?",
         recurrence.strip().lower(),
     ):
-        raise ValueError(
-            "Recurrence must look like 'every day' or 'every 2 hours'."
-        )
+        raise ValueError("Recurrence must look like 'every day' or 'every 2 hours'.")
 
 
 def _restore_reminders(provider: str = "local") -> None:
@@ -256,9 +247,7 @@ def _create_reminder_unified(
         raise ValueError(f"I could not understand the reminder time: {when!r}.")
     target_chat = chat_id or _app().DEFAULT_CHAT_ID
     _app()._ensure_chat_exists(target_chat)
-    row = _app().memory_store.create_reminder(
-        title, parsed.isoformat(), recurrence, target_chat
-    )
+    row = _app().memory_store.create_reminder(title, parsed.isoformat(), recurrence, target_chat)
     _app()._schedule_reminder(row)
     return _app()._reminder_view(row)
 
@@ -270,9 +259,6 @@ def _cancel_reminder_unified(reminder_id: str) -> bool:
     with contextlib.suppress(Exception):  # job already fired or never existed
         _app().reminder_scheduler.remove_job(reminder_id)
     return ok
-
-
-
 
 
 def _parse_reminder_time(value: str) -> datetime | None:
@@ -310,9 +296,7 @@ def _parse_reminder_time(value: str) -> datetime | None:
         "evening": (18, 30),
         "night": (21, 0),
     }
-    day_part_match = re.search(
-        r"\b(morning|afternoon|evening|night)\b", value, re.IGNORECASE
-    )
+    day_part_match = re.search(r"\b(morning|afternoon|evening|night)\b", value, re.IGNORECASE)
     settings = {
         "TIMEZONE": _app().LOCAL_TIMEZONE_NAME,
         "RETURN_AS_TIMEZONE_AWARE": True,
@@ -336,8 +320,11 @@ def _parse_reminder_time(value: str) -> datetime | None:
 
     day_part = day_part_match.group(1).lower()
     date_text = re.sub(
-        r"\b(morning|afternoon|evening|night)\b", "", value,
-        count=1, flags=re.IGNORECASE,
+        r"\b(morning|afternoon|evening|night)\b",
+        "",
+        value,
+        count=1,
+        flags=re.IGNORECASE,
     ).strip()
     if date_text.lower() == "next":
         date_text = "tomorrow"
@@ -505,7 +492,9 @@ def _parse_chat_reminder(prompt: str) -> tuple[str, str, str | None] | None:
         g1, g2, g3, g4 = match.groups()
         when = (g1 or g3).strip()
         label = (g2 or g4 or ("Wake up" if g3 else "Alarm")).strip()
-        is_rel = bool(re.match(r"^\d+\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b", when, re.IGNORECASE))
+        is_rel = bool(
+            re.match(r"^\d+\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b", when, re.IGNORECASE)
+        )
         return _app()._reminder_result(label, when, None, relative=is_rel)
 
     # "ping me in 15 minutes to check the build"
@@ -521,11 +510,12 @@ def _parse_chat_reminder(prompt: str) -> tuple[str, str, str | None] | None:
     return None
 
 
-
 def _reminder_clarification(prompt: str) -> str | None:
     """Ask for the missing detail instead of letting the LLM invent a reminder."""
     normalized = _app()._normalize_command(prompt)
-    if re.search(r"^remind\s+me\s+(?:what|why|who|how|where|when|which|whether|if)\b", normalized, re.IGNORECASE):
+    if re.search(
+        r"^remind\s+me\s+(?:what|why|who|how|where|when|which|whether|if)\b", normalized, re.IGNORECASE
+    ):
         return None
     create_pattern = rf"^(?:{_REMINDER_CREATE_PATTERN}|remind\s+me)\b"
     if not re.match(create_pattern, normalized, re.IGNORECASE):
@@ -554,7 +544,6 @@ def _reminder_clarification(prompt: str) -> str | None:
         return f"When should I remind you {topic}?"
     topic = re.sub(r"^for\s+", "", topic, flags=re.IGNORECASE).strip()
     return f"When should I remind you about {topic}?"
-
 
 
 def _parse_reminder_cancel(prompt: str) -> str | None:
@@ -594,24 +583,20 @@ def _find_reminder(reference: str) -> dict[str, Any]:
     if not normalized:
         raise ValueError("Tell me which reminder you mean.")
     reminders = _app().memory_store.list_reminders()
-    matches = [
-        reminder for reminder in reminders
-        if normalized in reminder["text"].strip().lower()
-    ]
+    matches = [reminder for reminder in reminders if normalized in reminder["text"].strip().lower()]
     if not matches:
         tech_norm = _app()._normalize_tech_text(normalized)
         if tech_norm:
             matches = [
-                reminder for reminder in reminders
+                reminder
+                for reminder in reminders
                 if tech_norm in _app()._normalize_tech_text(reminder["text"])
             ]
     if not matches:
         raise ValueError(f"No active reminder matched '{reference}'.")
     if len(matches) > 1:
         options = "\n".join(f"- {reminder['text']}" for reminder in matches)
-        raise ValueError(
-            f"More than one reminder matches '{reference}':\n{options}"
-        )
+        raise ValueError(f"More than one reminder matches '{reference}':\n{options}")
     return matches[0]
 
 
@@ -663,12 +648,8 @@ def _format_reminder_list(reminders: list[dict[str, Any]]) -> str:
     for reminder in reminders:
         recurrence = reminder.get("recurrence")
         suffix = f", repeating {recurrence}" if recurrence else ""
-        lines.append(
-            f"- **{reminder['text']}** at "
-            f"{_app()._format_due_date(reminder['run_at'])}{suffix}"
-        )
+        lines.append(f"- **{reminder['text']}** at {_app()._format_due_date(reminder['run_at'])}{suffix}")
     return "Here's what I'm keeping track of:\n" + "\n".join(lines)
-
 
 
 def _format_due_date(value: str) -> str:
@@ -683,5 +664,3 @@ def _notify_completion(chat_id: str, prefix: str, content: str) -> None:
     if not chat_id or not content:
         return
     _app().memory_store.add_notification(chat_id, f"{prefix}-{uuid.uuid4()}", content)
-
-

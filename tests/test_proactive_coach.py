@@ -169,7 +169,13 @@ def test_proactive_checkin_uses_natural_friend_tone_without_robotic_labels(temp_
         assert checkin is not None
         msg = checkin["message"]
         # No robotic labels or bullet-list templates
-        for forbidden in ("Habit push:", "Study push:", "accountability check-in:", "- Top Task:", "- Daily Habit:"):
+        for forbidden in (
+            "Habit push:",
+            "Study push:",
+            "accountability check-in:",
+            "- Top Task:",
+            "- Daily Habit:",
+        ):
             assert forbidden.lower() not in msg.lower(), f"Robotic phrase {forbidden!r} found in {msg!r}"
 
 
@@ -296,5 +302,3 @@ def test_frontend_presence_api_tracks_multi_tab_open_and_close(temp_db):
     assert app.is_proactive_notification_key("task-coach-learning-abc") is True
     assert app.is_proactive_notification_key("code-sugg-12-loop.cpp") is True
     assert app.is_proactive_notification_key("user-reminder-uuid-1234") is False
-
-

@@ -48,4 +48,3 @@ def test_supervisor_emit_log_handles_all_channels():
         sup._emit_log(channel, f"hello from {channel}")
     assert len(collected) == 5
     assert "hello from launcher" in sup.services["launcher"].logs
-

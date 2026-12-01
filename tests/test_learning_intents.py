@@ -24,9 +24,9 @@ def learning_db(tmp_path, monkeypatch):
 def _status(db_file, name):
     with sqlite3.connect(db_file) as connection:
         connection.row_factory = sqlite3.Row
-        return connection.execute(
-            "SELECT status FROM topics WHERE name = ? LIMIT 1", (name,)
-        ).fetchone()["status"]
+        return connection.execute("SELECT status FROM topics WHERE name = ? LIMIT 1", (name,)).fetchone()[
+            "status"
+        ]
 
 
 def test_learning_progress_reply(learning_db):
@@ -98,9 +98,7 @@ def test_roadmap_status_uses_saved_progress(learning_db):
     java_basics = progress.find_topic("Java Basics")
     progress.set_topic_status(java_basics["id"], "completed")
 
-    reply, provider = app._handle_local_command(
-        "check my status of Java & DSA", "c1"
-    )
+    reply, provider = app._handle_local_command("check my status of Java & DSA", "c1")
 
     assert provider == "local-learning"
     assert "Java & DSA" in reply
@@ -110,18 +108,14 @@ def test_roadmap_status_uses_saved_progress(learning_db):
 
 
 def test_roadmap_progress_accepts_and_alias(learning_db):
-    reply, provider = app._handle_local_command(
-        "show my java and dsa progress", "c1"
-    )
+    reply, provider = app._handle_local_command("show my java and dsa progress", "c1")
     assert provider == "local-learning"
     assert "Java & DSA" in reply
     assert "0 of 18" in reply
 
 
 def test_roadmap_next_reply_only_uses_that_roadmap(learning_db):
-    reply, provider = app._handle_local_command(
-        "check what to should i learn from Java & DSA", "c1"
-    )
+    reply, provider = app._handle_local_command("check what to should i learn from Java & DSA", "c1")
 
     assert provider == "local-learning"
     assert "Java Basics" in reply
@@ -131,9 +125,7 @@ def test_roadmap_next_reply_only_uses_that_roadmap(learning_db):
 
 
 def test_roadmap_task_suggestion_uses_next_available_topic(learning_db):
-    reply, provider = app._handle_local_command(
-        "suggest task to learn from web development", "c1"
-    )
+    reply, provider = app._handle_local_command("suggest task to learn from web development", "c1")
 
     assert provider == "local-learning"
     assert "Try this task" in reply
@@ -143,9 +135,7 @@ def test_roadmap_task_suggestion_uses_next_available_topic(learning_db):
 
 
 def test_unknown_roadmap_gets_a_helpful_local_reply(learning_db):
-    reply, provider = app._handle_local_command(
-        "check my status of Rocket Science", "c1"
-    )
+    reply, provider = app._handle_local_command("check my status of Rocket Science", "c1")
     assert provider == "local-learning"
     assert "couldn't find" in reply
     assert "Java & DSA" in reply
@@ -233,34 +223,24 @@ def test_contextual_pronouns_and_ordinals_for_learning(learning_db):
 
 
 def test_roadmap_and_topic_crud_via_chat(learning_db):
-    reply, provider = app._handle_local_command(
-        "create technical roadmap Machine Learning", "c1"
-    )
+    reply, provider = app._handle_local_command("create technical roadmap Machine Learning", "c1")
     assert provider == "local-learning"
     assert "Machine Learning" in reply
 
-    t_reply, provider = app._handle_local_command(
-        "add topic Linear Regression to Machine Learning", "c1"
-    )
+    t_reply, provider = app._handle_local_command("add topic Linear Regression to Machine Learning", "c1")
     assert provider == "local-learning"
     assert "Linear Regression" in t_reply
     assert _status(learning_db, "Linear Regression") == "not_started"
 
-    prio_reply, provider = app._handle_local_command(
-        "set topic Linear Regression priority to high", "c1"
-    )
+    prio_reply, provider = app._handle_local_command("set topic Linear Regression priority to high", "c1")
     assert provider == "local-learning"
     assert "high" in prio_reply
 
-    del_t_reply, provider = app._handle_local_command(
-        "delete topic Linear Regression", "c1"
-    )
+    del_t_reply, provider = app._handle_local_command("delete topic Linear Regression", "c1")
     assert provider == "local-learning"
     assert "Removed topic **Linear Regression**" in del_t_reply
 
-    del_rm_reply, provider = app._handle_local_command(
-        "delete roadmap Machine Learning", "c1"
-    )
+    del_rm_reply, provider = app._handle_local_command("delete roadmap Machine Learning", "c1")
     assert provider == "local-learning"
     assert "Deleted learning roadmap **Machine Learning**" in del_rm_reply
 
@@ -342,5 +322,3 @@ def test_auto_subtopic_division_from_subject_command(learning_db):
     rust_rm = progress.find_roadmap("Rust")
     assert rust_rm is not None
     assert rust_rm["topic_count"] >= 5
-
-

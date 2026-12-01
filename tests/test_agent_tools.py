@@ -35,10 +35,14 @@ def tool_context(temp_store):
 
     with temp_store.connect() as conn:
         now_iso = datetime.now(UTC).isoformat()
-        conn.execute("INSERT OR IGNORE INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                     ("test-chat", "Test Chat", now_iso, now_iso))
-        conn.execute("INSERT OR IGNORE INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                     ("default", "Default Chat", now_iso, now_iso))
+        conn.execute(
+            "INSERT OR IGNORE INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            ("test-chat", "Test Chat", now_iso, now_iso),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            ("default", "Default Chat", now_iso, now_iso),
+        )
 
     # Hook real memory_store into reminder and learning hooks
     def _create_rem(title, when, recurrence=None, chat_id=None):
@@ -46,7 +50,12 @@ def tool_context(temp_store):
             raise ValueError(f"Invalid time: {when}")
         run_at = "2026-11-02T10:00:00Z"
         row = temp_store.create_reminder(title, run_at, recurrence=recurrence, chat_id=chat_id or "default")
-        return {"id": row["id"], "title": row["text"], "remind_at": row["run_at"], "recurrence": row.get("recurrence")}
+        return {
+            "id": row["id"],
+            "title": row["text"],
+            "remind_at": row["run_at"],
+            "recurrence": row.get("recurrence"),
+        }
 
     deps.create_reminder_unified = _create_rem
     deps.cancel_reminder_unified = lambda r_id: temp_store.cancel_reminder(r_id)
@@ -56,13 +65,22 @@ def tool_context(temp_store):
         for r in temp_store.list_reminders()
     ]
     deps.learning_schema_initialized = MagicMock(return_value=False)
-    deps.learning_overall_progress = MagicMock(return_value={"completed_topics": 2, "topic_count": 5, "completion_percent": 40})
+    deps.learning_overall_progress = MagicMock(
+        return_value={"completed_topics": 2, "topic_count": 5, "completion_percent": 40}
+    )
     deps.learning_next_topics = MagicMock(return_value=[{"name": "Asyncio"}])
     deps.run_learning_hook = lambda fn: fn()
     deps.suggest_learning_for_task = MagicMock()
-    deps.web_search = MagicMock(return_value=[
-        {"title": "Python Docs", "domain": "python.org", "content": "Official Python documentation", "url": "https://python.org"}
-    ])
+    deps.web_search = MagicMock(
+        return_value=[
+            {
+                "title": "Python Docs",
+                "domain": "python.org",
+                "content": "Official Python documentation",
+                "url": "https://python.org",
+            }
+        ]
+    )
 
     return ToolContext(
         deps=deps,
@@ -75,6 +93,7 @@ def tool_context(temp_store):
 
 
 # --- Schema and Validation Tests ---
+
 
 def test_tool_count_and_descriptions():
     assert len(TOOLS) == 41
@@ -109,25 +128,34 @@ def test_validation_wrong_type(tool_context):
 
 
 def test_validation_bad_enum(tool_context):
-    res = validate_and_execute_tool("create_task", {"title": "Task 1", "priority": "ultra-mega"}, tool_context)
+    res = validate_and_execute_tool(
+        "create_task", {"title": "Task 1", "priority": "ultra-mega"}, tool_context
+    )
     assert res["status"] == "error"
     assert "priority" in res["message"]
 
 
 def test_validation_strips_unknown_keys(tool_context):
-    res = validate_and_execute_tool("create_task", {"title": "Task Clean", "malicious_injected_key": "drop database"}, tool_context)
+    res = validate_and_execute_tool(
+        "create_task", {"title": "Task Clean", "malicious_injected_key": "drop database"}, tool_context
+    )
     assert res["status"] == "ok"
     assert res["task"]["title"] == "Task Clean"
 
 
 # --- Task Tools ---
 
+
 def test_task_tools_lifecycle(tool_context):
     # 1. Create task
-    c_res = validate_and_execute_tool("create_task", {"title": "Write unit tests", "priority": "high"}, tool_context)
+    c_res = validate_and_execute_tool(
+        "create_task", {"title": "Write unit tests", "priority": "high"}, tool_context
+    )
     assert c_res["status"] == "ok"
     task_id = c_res["task"]["id"]
-    assert any(a.get("type") == "refresh" and "tasks" in a.get("sections", []) for a in tool_context.ui_actions)
+    assert any(
+        a.get("type") == "refresh" and "tasks" in a.get("sections", []) for a in tool_context.ui_actions
+    )
 
     # 2. List tasks
     l_res = validate_and_execute_tool("list_tasks", {"status": "pending"}, tool_context)
@@ -147,8 +175,11 @@ def test_task_tools_lifecycle(tool_context):
 
 # --- Habit Tools ---
 
+
 def test_habit_tools_lifecycle(tool_context):
-    c_res = validate_and_execute_tool("create_habit", {"name": "Read 20 pages", "daily_goal": 1}, tool_context)
+    c_res = validate_and_execute_tool(
+        "create_habit", {"name": "Read 20 pages", "daily_goal": 1}, tool_context
+    )
     assert c_res["status"] == "ok"
     habit_id = c_res["habit"]["id"]
 
@@ -156,7 +187,9 @@ def test_habit_tools_lifecycle(tool_context):
     assert l_res["status"] == "ok"
     assert any(h["id"] == habit_id for h in l_res["habits"])
 
-    comp_res = validate_and_execute_tool("complete_habit", {"habit": "Read 20 pages", "completed": True}, tool_context)
+    comp_res = validate_and_execute_tool(
+        "complete_habit", {"habit": "Read 20 pages", "completed": True}, tool_context
+    )
     assert comp_res["status"] == "ok"
     assert comp_res["habit"]["completed"] is True
 
@@ -166,14 +199,19 @@ def test_habit_tools_lifecycle(tool_context):
 
 # --- Reminder Tools ---
 
+
 def test_reminder_tools(tool_context):
     # Happy path
-    res = validate_and_execute_tool("create_reminder", {"title": "stretch", "when": "in 1 minute"}, tool_context)
+    res = validate_and_execute_tool(
+        "create_reminder", {"title": "stretch", "when": "in 1 minute"}, tool_context
+    )
     assert res["status"] == "ok"
     assert res["reminder"]["title"] == "stretch"
 
     # Garbage time
-    bad_res = validate_and_execute_tool("create_reminder", {"title": "stretch", "when": "garbage time yesterday"}, tool_context)
+    bad_res = validate_and_execute_tool(
+        "create_reminder", {"title": "stretch", "when": "garbage time yesterday"}, tool_context
+    )
     assert bad_res["status"] == "error"
 
     # List reminders
@@ -189,6 +227,7 @@ def test_reminder_tools(tool_context):
 
 # --- Memory Tools ---
 
+
 def test_memory_tools(tool_context):
     s_res = validate_and_execute_tool("save_memory", {"content": "I like dark roast coffee"}, tool_context)
     assert s_res["status"] == "ok"
@@ -203,6 +242,7 @@ def test_memory_tools(tool_context):
 
 
 # --- Web Search and Prompt Injection Guard ---
+
 
 def test_web_search_and_injection_guard(tool_context):
     # Web search succeeds
@@ -227,6 +267,7 @@ def test_web_search_not_configured(tool_context):
 
 # --- Navigation Tool ---
 
+
 def test_navigate_tool(tool_context):
     tool_context.channel = "web"
     res = validate_and_execute_tool("navigate", {"page": "habits"}, tool_context)
@@ -242,6 +283,7 @@ def test_navigate_tool(tool_context):
 
 
 # --- Entity Resolution Tests ---
+
 
 def test_resolve_entity_exact_and_fuzzy():
     items = [
@@ -274,6 +316,7 @@ def test_resolve_entity_exact_and_fuzzy():
 
 # --- List Cap at 15 ---
 
+
 def test_list_tasks_capped_at_15(tool_context):
     for i in range(25):
         tool_context.deps.memory_store.create_task(f"Task #{i}")
@@ -283,6 +326,7 @@ def test_list_tasks_capped_at_15(tool_context):
 
 
 # --- New NLP Tools Tests ---
+
 
 def test_get_analytics_tool(tool_context):
     tool_context.deps.memory_store.create_task("Analytics Task 1", priority="high")
@@ -300,7 +344,9 @@ def test_batch_update_tasks_reschedule_and_complete(tool_context):
     tool_context.deps.memory_store.create_task("Normal Task")
 
     # Batch complete overdue
-    res = validate_and_execute_tool("batch_update_tasks", {"action": "complete", "filter": "overdue"}, tool_context)
+    res = validate_and_execute_tool(
+        "batch_update_tasks", {"action": "complete", "filter": "overdue"}, tool_context
+    )
     assert res["status"] == "ok"
     assert res["count"] >= 1
 
@@ -311,13 +357,19 @@ def test_batch_update_tasks_reschedule_and_complete(tool_context):
 
 
 def test_control_ui_tool(tool_context):
-    res = validate_and_execute_tool("control_ui", {
-        "action_type": "apply_filter",
-        "target": "tasks",
-        "value": "high",
-    }, tool_context)
+    res = validate_and_execute_tool(
+        "control_ui",
+        {
+            "action_type": "apply_filter",
+            "target": "tasks",
+            "value": "high",
+        },
+        tool_context,
+    )
     assert res["status"] == "ok"
-    assert any(a.get("type") == "apply_filter" and a.get("target") == "tasks" for a in tool_context.ui_actions)
+    assert any(
+        a.get("type") == "apply_filter" and a.get("target") == "tasks" for a in tool_context.ui_actions
+    )
 
 
 def test_complete_and_uncomplete_all_habits_tool(tool_context):
@@ -329,7 +381,9 @@ def test_complete_and_uncomplete_all_habits_tool(tool_context):
     assert res_comp["count"] == 2
     assert all(len(h["completed_dates"]) == 1 for h in tool_context.deps.memory_store.list_habits())
 
-    res_uncomp = validate_and_execute_tool("complete_habit", {"habit": "all", "completed": False}, tool_context)
+    res_uncomp = validate_and_execute_tool(
+        "complete_habit", {"habit": "all", "completed": False}, tool_context
+    )
     assert res_uncomp["status"] == "ok"
     assert res_uncomp["count"] == 2
     assert all(len(h["completed_dates"]) == 0 for h in tool_context.deps.memory_store.list_habits())
@@ -341,9 +395,9 @@ def test_batch_reopen_tasks_tool(tool_context):
     validate_and_execute_tool("update_task", {"task": "all", "completed": True}, tool_context)
     assert all(t["completed"] == 1 for t in tool_context.deps.memory_store.list_tasks(include_completed=True))
 
-    res = validate_and_execute_tool("batch_update_tasks", {"action": "reopen", "filter": "all_completed"}, tool_context)
+    res = validate_and_execute_tool(
+        "batch_update_tasks", {"action": "reopen", "filter": "all_completed"}, tool_context
+    )
     assert res["status"] == "ok"
     assert res["count"] == 2
     assert all(t["completed"] == 0 for t in tool_context.deps.memory_store.list_tasks(include_completed=True))
-
-

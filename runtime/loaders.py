@@ -89,10 +89,13 @@ def load_stt_eager() -> Any:
     return stt_engine
 
 
-def check_ollama_running(url: str = "http://127.0.0.1:11434", model_name: str = "qwen3.5:4b", timeout: float = 2.0) -> bool:
+def check_ollama_running(
+    url: str = "http://127.0.0.1:11434", model_name: str = "qwen3.5:4b", timeout: float = 2.0
+) -> bool:
     """Check if Ollama server is running and has the requested model available."""
     import json
     import urllib.request
+
     try:
         req = urllib.request.Request(f"{url.rstrip('/')}/api/tags", headers={"User-Agent": "spidey/1.0"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -107,7 +110,6 @@ def check_ollama_running(url: str = "http://127.0.0.1:11434", model_name: str = 
             )
     except Exception:
         return False
-
 
 
 def wait_for_ollama(url: str, model_name: str, max_wait: float = 10.0, poll_interval: float = 1.5) -> bool:
@@ -165,6 +167,7 @@ def load_all_models_eager(
             )
             try:
                 import app
+
                 app._ollama_ready = True
             except Exception:
                 pass
@@ -178,6 +181,7 @@ def load_all_models_eager(
             REGISTRY.fail("llm", err_msg)
             try:
                 import app
+
                 app._ollama_ready = False
             except Exception:
                 pass

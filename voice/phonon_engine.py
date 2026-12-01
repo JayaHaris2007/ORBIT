@@ -44,7 +44,9 @@ class PhononEngine:
                 except Exception as voice_err:
                     voices = list(getattr(self._tts, "voices", []))
                     fallback = getattr(voices[0], "name", voices[0]) if voices else "default"
-                    log.warning("Phonon voice %r not available (%s); using %r", self.voice, voice_err, fallback)
+                    log.warning(
+                        "Phonon voice %r not available (%s); using %r", self.voice, voice_err, fallback
+                    )
                     self.voice = fallback
             elif hasattr(self._tts, "voices"):
                 voices = list(self._tts.voices)
@@ -57,7 +59,10 @@ class PhononEngine:
         self.load_time = time.perf_counter() - started
         log.info(
             "Phonon ready (%s, %s, CPU) voice=%s in %.2fs",
-            self.model, self.quant, self.voice, self.load_time,
+            self.model,
+            self.quant,
+            self.voice,
+            self.load_time,
         )
         return self
 

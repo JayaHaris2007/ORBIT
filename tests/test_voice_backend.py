@@ -13,6 +13,7 @@ from voice.phonon_engine import PhononEngine
 
 # --- 1. Text Cleaner Tests ---
 
+
 def test_text_cleaner_markdown_and_code():
     raw = (
         "# Title\n\n"
@@ -60,12 +61,7 @@ def test_text_cleaner_strips_file_extensions():
 
 
 def test_text_cleaner_tables():
-    raw = (
-        "| Name | Age |\n"
-        "|---|---|\n"
-        "| Alice | 30 |\n"
-        "| Bob | 25 |"
-    )
+    raw = "| Name | Age |\n|---|---|\n| Alice | 30 |\n| Bob | 25 |"
     cleaned = text_clean.clean_text_for_speech(raw)
     assert "|" not in cleaned
     assert "Alice" in cleaned
@@ -73,6 +69,7 @@ def test_text_cleaner_tables():
 
 
 # --- 2. Sentence Splitter Tests ---
+
 
 def test_sentence_splitter_empty():
     assert sentences.split_sentences("") == []
@@ -97,6 +94,7 @@ def test_sentence_splitter_splits_oversized():
 
 
 # --- 3. VoiceSession Lifecycle & Reset Tests ---
+
 
 def test_voice_session_reset_wipes_transient_buffers():
     async def _async_test():
@@ -128,6 +126,7 @@ def test_voice_session_reset_wipes_transient_buffers():
 
 
 # --- 4. TTS Graceful Degradation & Engine Fallback Tests ---
+
 
 def test_phonon_invalid_voice_uses_first_catalog(monkeypatch):
     class FakeTTS:
@@ -168,6 +167,7 @@ def test_phonon_cancellation_stops_synthesis():
 
 
 # --- 5. Voice Router & Settings Round-Trip Tests ---
+
 
 def test_voice_settings_round_trip(temp_db):
     client = TestClient(app.app)
@@ -228,8 +228,10 @@ def test_ws_voice_streams_sentences_and_partial_captions(temp_db, monkeypatch):
     from voice import router as voice_router
 
     fake_stt = MagicMock()
+
     async def _fake_transcribe(_pcm):
         return "Explain pointers briefly"
+
     fake_stt.transcribe_async = _fake_transcribe
     monkeypatch.setattr(stt, "get_stt", lambda: fake_stt)
 

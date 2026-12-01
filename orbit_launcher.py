@@ -338,9 +338,7 @@ class ServiceSupervisor:
             mp.external = False
             mp.status = "starting"
 
-        threading.Thread(
-            target=self._stream_output, args=(service, proc), daemon=True
-        ).start()
+        threading.Thread(target=self._stream_output, args=(service, proc), daemon=True).start()
         self._emit_log("launcher", f"[{service}] started (PID {proc.pid})")
         return True
 
@@ -456,9 +454,7 @@ def launch_gui() -> None:
         try:
             import ctypes
 
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-                "orbit.control.center.v2"
-            )
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("orbit.control.center.v2")
         except Exception:
             pass
 
@@ -473,7 +469,11 @@ def launch_gui() -> None:
         with contextlib.suppress(Exception):
             root.iconbitmap(default=str(ico_path))
 
-    for candidate_png in (BASE_DIR / "logo.png", BASE_DIR / "frontend" / "public" / "logo.png", BASE_DIR / "dist" / "icon.png"):
+    for candidate_png in (
+        BASE_DIR / "logo.png",
+        BASE_DIR / "frontend" / "public" / "logo.png",
+        BASE_DIR / "dist" / "icon.png",
+    ):
         if candidate_png.is_file():
             try:
                 icon_img = tk.PhotoImage(file=str(candidate_png))
@@ -484,6 +484,7 @@ def launch_gui() -> None:
                 continue
 
     if os.name == "nt" and ico_path.is_file():
+
         def _apply_win32_taskbar_icon() -> None:
             try:
                 import ctypes
@@ -615,7 +616,9 @@ def launch_gui() -> None:
 
             if auto_open_var.get():
                 for _ in range(45):
-                    if is_port_open(FRONTEND_HOST, FRONTEND_PORT) and is_port_open(BACKEND_HOST, BACKEND_PORT):
+                    if is_port_open(FRONTEND_HOST, FRONTEND_PORT) and is_port_open(
+                        BACKEND_HOST, BACKEND_PORT
+                    ):
                         break
                     time.sleep(0.5)
                 if is_port_open(FRONTEND_HOST, FRONTEND_PORT):
@@ -640,10 +643,16 @@ def launch_gui() -> None:
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    make_btn(btn_bar, "▶ START ALL", start_all_async, bg_color=ACCENT, fg_color="#111111").pack(side="left", padx=4)
-    make_btn(btn_bar, "■ STOP ALL", stop_all_async, bg_color="#2A1717", fg_color=RED).pack(side="left", padx=4)
+    make_btn(btn_bar, "▶ START ALL", start_all_async, bg_color=ACCENT, fg_color="#111111").pack(
+        side="left", padx=4
+    )
+    make_btn(btn_bar, "■ STOP ALL", stop_all_async, bg_color="#2A1717", fg_color=RED).pack(
+        side="left", padx=4
+    )
     make_btn(btn_bar, "↻ RESTART", restart_all_async).pack(side="left", padx=4)
-    make_btn(btn_bar, "↗ OPEN WEB UI", lambda: webbrowser.open(FRONTEND_URL), bg_color="#1B2A1E", fg_color=GREEN).pack(side="left", padx=4)
+    make_btn(
+        btn_bar, "↗ OPEN WEB UI", lambda: webbrowser.open(FRONTEND_URL), bg_color="#1B2A1E", fg_color=GREEN
+    ).pack(side="left", padx=4)
 
     tk.Frame(root, bg=CARD_BORDER, height=1).pack(fill="x", padx=20)
 
@@ -655,14 +664,24 @@ def launch_gui() -> None:
 
     card_widgets: dict[str, dict[str, Any]] = {}
 
-    def create_card(col: int, key: str, title: str, endpoint: str, extra_action: tuple[str, Callable[[], None]] | None = None):
-        outer = tk.Frame(cards_frame, bg=CARD, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=12)
+    def create_card(
+        col: int,
+        key: str,
+        title: str,
+        endpoint: str,
+        extra_action: tuple[str, Callable[[], None]] | None = None,
+    ):
+        outer = tk.Frame(
+            cards_frame, bg=CARD, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=12
+        )
         outer.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 8, 0))
 
         top = tk.Frame(outer, bg=CARD)
         top.pack(fill="x")
         tk.Label(top, text=title, bg=CARD, fg=TEXT, font=("Consolas", 11, "bold")).pack(side="left")
-        pill = tk.Label(top, text="CHECKING", bg="#262626", fg=MUTED, font=("Consolas", 8, "bold"), padx=7, pady=2)
+        pill = tk.Label(
+            top, text="CHECKING", bg="#262626", fg=MUTED, font=("Consolas", 8, "bold"), padx=7, pady=2
+        )
         pill.pack(side="right")
 
         sub = tk.Label(outer, text=endpoint, bg=CARD, fg=MUTED, font=("Consolas", 9))
@@ -676,7 +695,9 @@ def launch_gui() -> None:
         make_btn(
             actions,
             "Start",
-            lambda s=key: threading.Thread(target=supervisor.start_service, args=(s, current_env_overrides()), daemon=True).start(),
+            lambda s=key: threading.Thread(
+                target=supervisor.start_service, args=(s, current_env_overrides()), daemon=True
+            ).start(),
             bg_color="#1F2937",
             padx=9,
         ).pack(side="left", padx=(0, 5))
@@ -691,7 +712,9 @@ def launch_gui() -> None:
         make_btn(
             actions,
             "Restart",
-            lambda s=key: threading.Thread(target=supervisor.restart_service, args=(s, current_env_overrides()), daemon=True).start(),
+            lambda s=key: threading.Thread(
+                target=supervisor.restart_service, args=(s, current_env_overrides()), daemon=True
+            ).start(),
             padx=9,
         ).pack(side="left", padx=(0, 5))
         if extra_action:
@@ -727,12 +750,18 @@ def launch_gui() -> None:
 
         threading.Thread(target=_pull, daemon=True).start()
 
-    create_card(0, "ollama", "1. OLLAMA LLM", f"{OLLAMA_HOST}:{OLLAMA_PORT}", ("Pull Model", pull_ollama_model))
+    create_card(
+        0, "ollama", "1. OLLAMA LLM", f"{OLLAMA_HOST}:{OLLAMA_PORT}", ("Pull Model", pull_ollama_model)
+    )
     create_card(1, "backend", "2. BACKEND API", f"{BACKEND_HOST}:{BACKEND_PORT}")
-    create_card(2, "frontend", "3. WEB FRONTEND", FRONTEND_URL, ("Open", lambda: webbrowser.open(FRONTEND_URL)))
+    create_card(
+        2, "frontend", "3. WEB FRONTEND", FRONTEND_URL, ("Open", lambda: webbrowser.open(FRONTEND_URL))
+    )
 
     # --- Settings Strip ---
-    cfg_frame = tk.Frame(root, bg=CARD, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=10)
+    cfg_frame = tk.Frame(
+        root, bg=CARD, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=10
+    )
     cfg_frame.pack(fill="x", padx=20)
 
     def add_field(parent, label, var, values=None, width=14):
@@ -742,7 +771,15 @@ def launch_gui() -> None:
         if values:
             widget = ttk.Combobox(box, textvariable=var, values=values, width=width, state="normal")
         else:
-            widget = tk.Entry(box, textvariable=var, width=width, bg="#0F0F0F", fg=TEXT, insertbackground=TEXT, relief="flat")
+            widget = tk.Entry(
+                box,
+                textvariable=var,
+                width=width,
+                bg="#0F0F0F",
+                fg=TEXT,
+                insertbackground=TEXT,
+                relief="flat",
+            )
         widget.pack(pady=(2, 0))
         return widget
 
@@ -835,7 +872,12 @@ def launch_gui() -> None:
     make_btn(
         logs_header,
         "Clear",
-        lambda: (all_logs.clear(), log_text.configure(state="normal"), log_text.delete("1.0", "end"), log_text.configure(state="disabled")),
+        lambda: (
+            all_logs.clear(),
+            log_text.configure(state="normal"),
+            log_text.delete("1.0", "end"),
+            log_text.configure(state="disabled"),
+        ),
         padx=10,
     ).pack(side="right")
 
@@ -877,7 +919,11 @@ def launch_gui() -> None:
         if cur != "all" and cur != svc:
             return
         log_text.configure(state="normal")
-        log_text.insert("end", f"[{svc.upper()}] {line}\n", svc if svc in ("backend", "frontend", "ollama", "launcher") else "")
+        log_text.insert(
+            "end",
+            f"[{svc.upper()}] {line}\n",
+            svc if svc in ("backend", "frontend", "ollama", "launcher") else "",
+        )
         if auto_scroll_var.get():
             log_text.see("end")
         log_text.configure(state="disabled")
@@ -888,7 +934,11 @@ def launch_gui() -> None:
         log_text.delete("1.0", "end")
         for svc, line in all_logs[-500:]:
             if cur == "all" or cur == svc:
-                log_text.insert("end", f"[{svc.upper()}] {line}\n", svc if svc in ("backend", "frontend", "ollama", "launcher") else "")
+                log_text.insert(
+                    "end",
+                    f"[{svc.upper()}] {line}\n",
+                    svc if svc in ("backend", "frontend", "ollama", "launcher") else "",
+                )
         if auto_scroll_var.get():
             log_text.see("end")
         log_text.configure(state="disabled")
@@ -934,22 +984,31 @@ def launch_gui() -> None:
                                 model_combo["values"] = merged_models
                         target = model_var.get().strip()
                         t_base = target[:-7] if target.endswith(":latest") else target
-                        has_model = any(
-                            m in (target, t_base) or m == f"{t_base}:latest"
-                            for m in models
-                        )
+                        has_model = any(m in (target, t_base) or m == f"{t_base}:latest" for m in models)
                         meta_txt = (
                             f"Models: {len(models)} ({'model ready' if has_model else f'missing {target}'})"
                             if st in ("running", "external")
                             else "PID: —"
                         )
                     elif key == "backend":
-                        pid = info.get("pid") or (find_port_owner_pid(BACKEND_PORT) if st in ("running", "external") else None)
+                        pid = info.get("pid") or (
+                            find_port_owner_pid(BACKEND_PORT) if st in ("running", "external") else None
+                        )
                         h = info.get("health") or {}
-                        meta_txt = f"PID: {pid or 'external'} · DB {'OK' if h.get('db_connected') else '—'}" if st in ("running", "external") else f"PID: {pid or '—'}"
+                        meta_txt = (
+                            f"PID: {pid or 'external'} · DB {'OK' if h.get('db_connected') else '—'}"
+                            if st in ("running", "external")
+                            else f"PID: {pid or '—'}"
+                        )
                     else:
-                        pid = info.get("pid") or (find_port_owner_pid(FRONTEND_PORT) if st in ("running", "external") else None)
-                        meta_txt = f"PID: {pid or 'external'} · Vite Ready" if st in ("running", "external") else f"PID: {pid or '—'}"
+                        pid = info.get("pid") or (
+                            find_port_owner_pid(FRONTEND_PORT) if st in ("running", "external") else None
+                        )
+                        meta_txt = (
+                            f"PID: {pid or 'external'} · Vite Ready"
+                            if st in ("running", "external")
+                            else f"PID: {pid or '—'}"
+                        )
                     card_widgets[key]["meta"].configure(text=meta_txt)
 
             with contextlib.suppress(Exception):
@@ -960,7 +1019,8 @@ def launch_gui() -> None:
 
     def on_close() -> None:
         running_managed = [
-            name for name, mp in supervisor.services.items()
+            name
+            for name, mp in supervisor.services.items()
             if mp.process is not None and mp.process.poll() is None
         ]
         if running_managed and messagebox.askyesno(

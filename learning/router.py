@@ -29,9 +29,7 @@ def _now() -> str:
 
 def _get_roadmap(roadmap_id: int) -> dict[str, Any]:
     with schema.connect() as connection:
-        row = connection.execute(
-            "SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)
-        ).fetchone()
+        row = connection.execute("SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "Roadmap not found.")
     return dict(row)
@@ -39,9 +37,7 @@ def _get_roadmap(roadmap_id: int) -> dict[str, Any]:
 
 def _get_topic(topic_id: int) -> dict[str, Any]:
     with schema.connect() as connection:
-        row = connection.execute(
-            "SELECT * FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()
+        row = connection.execute("SELECT * FROM topics WHERE id = ?", (topic_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "Topic not found.")
     return dict(row)
@@ -65,20 +61,15 @@ def list_roadmaps() -> dict[str, Any]:
 @router.post("/roadmaps")
 def create_roadmap(payload: schema.RoadmapIn = Body(...)) -> dict[str, Any]:
     with schema.connect() as connection:
-        existing = connection.execute(
-            "SELECT id FROM roadmaps WHERE name = ?", (payload.name,)
-        ).fetchone()
+        existing = connection.execute("SELECT id FROM roadmaps WHERE name = ?", (payload.name,)).fetchone()
         if existing is not None:
             raise HTTPException(400, "A roadmap with that name already exists.")
         cursor = connection.execute(
-            "INSERT INTO roadmaps (name, category, description, created_at) "
-            "VALUES (?, ?, ?, ?)",
+            "INSERT INTO roadmaps (name, category, description, created_at) VALUES (?, ?, ?, ?)",
             (payload.name, payload.category, payload.description, _now()),
         )
         roadmap_id = int(cursor.lastrowid)
-        row = connection.execute(
-            "SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)
-        ).fetchone()
+        row = connection.execute("SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)).fetchone()
     result = dict(row)
     if payload.topics or payload.auto_subtopics:
         raw_text = payload.topics if isinstance(payload.topics, str) else None
@@ -117,9 +108,7 @@ def import_roadmap(payload: schema.LearningPathImportIn = Body(...)) -> dict[str
 
 
 @router.post("/roadmaps/{roadmap_id}/topics/bulk")
-def bulk_create_topics(
-    roadmap_id: int, payload: schema.BulkTopicsIn = Body(...)
-) -> dict[str, Any]:
+def bulk_create_topics(roadmap_id: int, payload: schema.BulkTopicsIn = Body(...)) -> dict[str, Any]:
     """Bulk-add multiple sub-topics (from pasted lines or list) into an existing roadmap."""
     roadmap = _get_roadmap(roadmap_id)
     try:
@@ -139,9 +128,7 @@ def bulk_create_topics(
 
 
 @router.patch("/roadmaps/{roadmap_id}")
-def update_roadmap(
-    roadmap_id: int, payload: schema.RoadmapPatch = Body(...)
-) -> dict[str, Any]:
+def update_roadmap(roadmap_id: int, payload: schema.RoadmapPatch = Body(...)) -> dict[str, Any]:
     roadmap = _get_roadmap(roadmap_id)
     updates = payload.model_dump(exclude_unset=True)
     if not updates:
@@ -154,9 +141,7 @@ def update_roadmap(
                     (updates["name"], roadmap_id),
                 ).fetchone()
                 if clash is not None:
-                    raise HTTPException(
-                        400, "A roadmap with that name already exists."
-                    )
+                    raise HTTPException(400, "A roadmap with that name already exists.")
             fields = []
             values: list[Any] = []
             for field in ("name", "category", "description"):
@@ -212,8 +197,7 @@ def create_topic(payload: schema.TopicIn = Body(...)) -> dict[str, Any]:
             raise HTTPException(400, "A topic with that name already exists.")
         if payload.position is None:
             last = connection.execute(
-                "SELECT COALESCE(MAX(position), -1) + 1 AS next FROM topics "
-                "WHERE roadmap_id = ?",
+                "SELECT COALESCE(MAX(position), -1) + 1 AS next FROM topics WHERE roadmap_id = ?",
                 (payload.roadmap_id,),
             ).fetchone()
             position = last["next"]
@@ -227,9 +211,7 @@ def create_topic(payload: schema.TopicIn = Body(...)) -> dict[str, Any]:
             if prerequisite is None:
                 raise HTTPException(404, "Prerequisite topic not found.")
             if prerequisite["roadmap_id"] != payload.roadmap_id:
-                raise HTTPException(
-                    400, "Prerequisites must belong to the same roadmap."
-                )
+                raise HTTPException(400, "Prerequisites must belong to the same roadmap.")
         cursor = connection.execute(
             "INSERT INTO topics (roadmap_id, name, aliases, description, "
             "position, priority, status, updated_at) "
@@ -248,8 +230,7 @@ def create_topic(payload: schema.TopicIn = Body(...)) -> dict[str, Any]:
         topic_id = int(cursor.lastrowid)
         for prerequisite_id in payload.requires_topic_ids:
             connection.execute(
-                "INSERT OR IGNORE INTO topic_prerequisites (topic_id, "
-                "requires_topic_id) VALUES (?, ?)",
+                "INSERT OR IGNORE INTO topic_prerequisites (topic_id, requires_topic_id) VALUES (?, ?)",
                 (topic_id, prerequisite_id),
             )
     topic = _get_topic(topic_id)
@@ -268,9 +249,7 @@ def update_topic(topic_id: int, payload: schema.TopicPatch = Body(...)) -> dict[
         updates["aliases"] = json.dumps(updates["aliases"])
     fields = []
     values: list[Any] = []
-    for field in (
-        "name", "aliases", "description", "position", "priority", "status"
-    ):
+    for field in ("name", "aliases", "description", "position", "priority", "status"):
         if field in updates and updates[field] is not None:
             fields.append(f"{field} = ?")
             values.append(updates[field])
@@ -280,15 +259,13 @@ def update_topic(topic_id: int, payload: schema.TopicPatch = Body(...)) -> dict[
     with schema.connect() as connection:
         if "name" in updates and updates["name"] != topic["name"]:
             clash = connection.execute(
-                "SELECT id FROM topics WHERE roadmap_id = ? AND name = ? "
-                "AND id != ?",
+                "SELECT id FROM topics WHERE roadmap_id = ? AND name = ? AND id != ?",
                 (topic["roadmap_id"], updates["name"], topic_id),
             ).fetchone()
             if clash is not None:
                 raise HTTPException(400, "A topic with that name already exists.")
         connection.execute(
-            f"UPDATE topics SET {', '.join(fields)}, updated_at = ? "
-            "WHERE id = ?",
+            f"UPDATE topics SET {', '.join(fields)}, updated_at = ? WHERE id = ?",
             (*values[:-1], _now(), topic_id),
         )
     new_status = updates.get("status")
@@ -349,30 +326,23 @@ def list_links(state: str = Query("suggested")) -> dict[str, Any]:
 @router.patch("/links/{link_id}")
 def update_link(link_id: int, payload: schema.LinkPatch = Body(...)) -> dict[str, Any]:
     with schema.connect() as connection:
-        link = connection.execute(
-            "SELECT * FROM task_topic_links WHERE id = ?", (link_id,)
-        ).fetchone()
+        link = connection.execute("SELECT * FROM task_topic_links WHERE id = ?", (link_id,)).fetchone()
         if link is None:
             raise HTTPException(404, "Link not found.")
         topic_id = payload.topic_id or link["topic_id"]
-        topic = connection.execute(
-            "SELECT id FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()
+        topic = connection.execute("SELECT id FROM topics WHERE id = ?", (topic_id,)).fetchone()
         if topic is None:
             raise HTTPException(404, "Topic not found.")
         source = "manual" if payload.topic_id else link["source"]
         connection.execute(
-            "UPDATE task_topic_links SET state = ?, topic_id = ?, source = ? "
-            "WHERE id = ?",
+            "UPDATE task_topic_links SET state = ?, topic_id = ?, source = ? WHERE id = ?",
             (payload.state, topic_id, source, link_id),
         )
     if payload.state == "confirmed":
         # Idempotent by design: log_activity dedupes (topic, task, kind).
         progress.log_activity(topic_id, link["task_id"], "planned")
     with schema.connect() as connection:
-        row = connection.execute(
-            "SELECT * FROM task_topic_links WHERE id = ?", (link_id,)
-        ).fetchone()
+        row = connection.execute("SELECT * FROM task_topic_links WHERE id = ?", (link_id,)).fetchone()
     return dict(row)
 
 
@@ -439,9 +409,7 @@ def open_roadmap_folder(roadmap_id: int) -> dict[str, Any]:
 
 
 @router.put("/roadmaps/{roadmap_id}/folder")
-def link_roadmap_folder(
-    roadmap_id: int, payload: schema.FolderLinkIn = Body(...)
-) -> dict[str, Any]:
+def link_roadmap_folder(roadmap_id: int, payload: schema.FolderLinkIn = Body(...)) -> dict[str, Any]:
     _get_roadmap(roadmap_id)
     try:
         return code_rag.link_folder_to_roadmap(
@@ -496,9 +464,7 @@ def list_code_suggestions(
 ) -> dict[str, Any]:
     if state not in schema.CODE_SUGGESTION_STATES:
         raise HTTPException(400, f"'state' must be one of {schema.CODE_SUGGESTION_STATES}.")
-    return {
-        "suggestions": code_rag.list_code_suggestions(roadmap_id=roadmap_id, state=state)
-    }
+    return {"suggestions": code_rag.list_code_suggestions(roadmap_id=roadmap_id, state=state)}
 
 
 @router.patch("/code-suggestions/{suggestion_id}")
@@ -578,7 +544,9 @@ def unlink_obsidian_vault() -> dict[str, Any]:
 
 
 @router.post("/obsidian/sync")
-def sync_obsidian_endpoint(payload: schema.ObsidianSyncIn = Body(default_factory=schema.ObsidianSyncIn)) -> dict[str, Any]:
+def sync_obsidian_endpoint(
+    payload: schema.ObsidianSyncIn = Body(default_factory=schema.ObsidianSyncIn),
+) -> dict[str, Any]:
     try:
         if payload.roadmap_id is not None:
             _get_roadmap(payload.roadmap_id)

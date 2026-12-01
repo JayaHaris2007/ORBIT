@@ -36,16 +36,12 @@ def _connect(db_file):
 
 def _topic_id(db_file, name):
     with _connect(db_file) as connection:
-        return connection.execute(
-            "SELECT id FROM topics WHERE name = ? LIMIT 1", (name,)
-        ).fetchone()["id"]
+        return connection.execute("SELECT id FROM topics WHERE name = ? LIMIT 1", (name,)).fetchone()["id"]
 
 
 def _links(db_file):
     with _connect(db_file) as connection:
-        rows = connection.execute(
-            "SELECT * FROM task_topic_links ORDER BY id"
-        ).fetchall()
+        rows = connection.execute("SELECT * FROM task_topic_links ORDER BY id").fetchall()
     return [dict(row) for row in rows]
 
 
@@ -90,9 +86,7 @@ def test_embedding_stage_when_rules_miss(store):
         # the topic name is the prefix; the task title is free text. Use a
         # word-boundary check so "containers" (Generics description) is not
         # confused with the title's "container".
-        if lowered.startswith("collections framework") or re.search(
-            r"\bcontainer\b", lowered
-        ):
+        if lowered.startswith("collections framework") or re.search(r"\bcontainer\b", lowered):
             return [1.0, 0.0, 0.0]
         return [0.0, 1.0, 0.0]
 
@@ -106,17 +100,13 @@ def test_embedding_stage_when_rules_miss(store):
 
     # The topic embedding was cached on the row for the next run.
     with _connect(store) as connection:
-        row = connection.execute(
-            "SELECT embedding FROM topics WHERE id = ?", (link["topic_id"],)
-        ).fetchone()
+        row = connection.execute("SELECT embedding FROM topics WHERE id = ?", (link["topic_id"],)).fetchone()
     assert row["embedding"] is not None
 
 
 def test_completed_topics_are_skipped(store):
     with _connect(store) as connection:
-        connection.execute(
-            "UPDATE topics SET status = 'completed' WHERE name = 'Java Basics'"
-        )
+        connection.execute("UPDATE topics SET status = 'completed' WHERE name = 'Java Basics'")
     task_id = _make_task(store, "Study Java basics again")
     assert classifier.suggest_links_for_task(task_id) == []
 
@@ -144,12 +134,9 @@ def test_task_completion_rule_applies_to_confirmed_links(store):
         )
     assert progress.on_task_completed_links(task_id) == [topic_id]
     with _connect(store) as connection:
-        topic = connection.execute(
-            "SELECT status FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()
+        topic = connection.execute("SELECT status FROM topics WHERE id = ?", (topic_id,)).fetchone()
         activity = connection.execute(
-            "SELECT kind FROM learning_activities WHERE topic_id = ? "
-            "AND task_id = ?",
+            "SELECT kind FROM learning_activities WHERE topic_id = ? AND task_id = ?",
             (topic_id, task_id),
         ).fetchone()
     assert topic["status"] == "learning"
@@ -168,23 +155,20 @@ def test_task_completion_rule_ignores_suggested_links(store):
         )
     assert progress.on_task_completed_links(task_id) == []
     with _connect(store) as connection:
-        topic = connection.execute(
-            "SELECT status FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()
+        topic = connection.execute("SELECT status FROM topics WHERE id = ?", (topic_id,)).fetchone()
     assert topic["status"] == "not_started"
 
 
 def _fake_llm(reply):
     def match(title, topics):
         return reply
+
     return match
 
 
 def test_llm_fallback_creates_suggested_link(store):
     task_id = _make_task(store, "Prepare for tomorrow's quiz")
-    created = classifier.suggest_links_for_task(
-        task_id, llm=_fake_llm("Dynamic Programming")
-    )
+    created = classifier.suggest_links_for_task(task_id, llm=_fake_llm("Dynamic Programming"))
     assert len(created) == 1
     links = _links(store)
     assert links[0]["topic_id"] == _topic_id(store, "Dynamic Programming")
@@ -195,29 +179,21 @@ def test_llm_fallback_creates_suggested_link(store):
 
 def test_llm_fallback_rejects_none(store):
     task_id = _make_task(store, "Paint a watercolor landscape")
-    assert classifier.suggest_links_for_task(
-        task_id, llm=_fake_llm("none")
-    ) == []
+    assert classifier.suggest_links_for_task(task_id, llm=_fake_llm("none")) == []
     assert _links(store) == []
 
 
 def test_llm_fallback_ignores_unknown_names(store):
     task_id = _make_task(store, "Paint a watercolor landscape")
-    assert classifier.suggest_links_for_task(
-        task_id, llm=_fake_llm("Rocket Surgery")
-    ) == []
+    assert classifier.suggest_links_for_task(task_id, llm=_fake_llm("Rocket Surgery")) == []
     assert _links(store) == []
 
 
 def test_llm_fallback_tolerates_numbered_prefix(store):
     task_id = _make_task(store, "Prepare for tomorrow's quiz")
-    created = classifier.suggest_links_for_task(
-        task_id, llm=_fake_llm("17. Dynamic Programming\n")
-    )
+    created = classifier.suggest_links_for_task(task_id, llm=_fake_llm("17. Dynamic Programming\n"))
     assert len(created) == 1
-    assert _links(store)[0]["topic_id"] == _topic_id(
-        store, "Dynamic Programming"
-    )
+    assert _links(store)[0]["topic_id"] == _topic_id(store, "Dynamic Programming")
 
 
 def test_llm_fallback_not_used_when_rules_match(store):
@@ -269,4 +245,3 @@ def test_compound_subpart_and_cpp_roadmap_matching(store):
         conn.execute("UPDATE topics SET status = 'completed' WHERE name = 'Java Basics'")
     t3 = _make_task(store, "Study Java basics again")
     assert classifier.suggest_links_for_task(t3) == []
-

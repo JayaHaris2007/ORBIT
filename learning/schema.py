@@ -150,6 +150,7 @@ class LearningModeSyncIn(BaseModel):
     force: StrictBool = False
     use_ai: StrictBool = True
 
+
 _database_path: Path | None = None
 _local = threading.local()
 _open_connections: list[tuple[int, sqlite3.Connection]] = []

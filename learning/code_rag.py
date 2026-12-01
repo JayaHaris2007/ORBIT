@@ -63,10 +63,27 @@ SOURCE_EXTENSIONS: dict[str, str] = {
 COMPILED_ARTIFACT_EXTS = (".exe", ".out", ".o", ".obj", ".class")
 
 IGNORED_DIRS = {
-    ".git", ".vscode", ".idea", ".obsidian", ".trash", ".stfolder",
-    "node_modules", "__pycache__", ".venv", "venv",
-    "env", "build", "dist", "target", "bin", "obj", ".pytest_cache", ".mypy_cache",
-    ".ruff_cache", "cmake-build-debug", "cmake-build-release",
+    ".git",
+    ".vscode",
+    ".idea",
+    ".obsidian",
+    ".trash",
+    ".stfolder",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "venv",
+    "env",
+    "build",
+    "dist",
+    "target",
+    "bin",
+    "obj",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "cmake-build-debug",
+    "cmake-build-release",
 }
 
 MAX_FILE_BYTES = 256 * 1024
@@ -91,17 +108,47 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
         "basics_compilation",
         ("first", "hello", "basic", "basics", "intro", "boilerplate", "compile", "syntax", "setup"),
         (r"#include\s*<iostream>", r"\bint\s+main\s*\(", r"public\s+static\s+void\s+main"),
-        ("basics & compilation", "java basics", "css basics", "node.js basics", "compilation", "fundamentals", "syntax", "getting started"),
+        (
+            "basics & compilation",
+            "java basics",
+            "css basics",
+            "node.js basics",
+            "compilation",
+            "fundamentals",
+            "syntax",
+            "getting started",
+        ),
     ),
     (
         "variables_data_types",
-        ("variable", "variables", "datatype", "datatypes", "data_type", "data_types", "types", "sizeof", "primitive"),
+        (
+            "variable",
+            "variables",
+            "datatype",
+            "datatypes",
+            "data_type",
+            "data_types",
+            "types",
+            "sizeof",
+            "primitive",
+        ),
         (r"\bsizeof\s*\(", r"\b(?:unsigned|long\s+long|short|double|float|bool|char)\s+[a-z_]\w*"),
         ("variables", "data types", "primitive"),
     ),
     (
         "operators_type_casting",
-        ("operator", "operators", "casting", "type_casting", "typecast", "type_cast", "arithmetic", "bitwise", "relational", "logical"),
+        (
+            "operator",
+            "operators",
+            "casting",
+            "type_casting",
+            "typecast",
+            "type_cast",
+            "arithmetic",
+            "bitwise",
+            "relational",
+            "logical",
+        ),
         (
             r"\b(?:static_cast|dynamic_cast|const_cast|reinterpret_cast)\s*<",
             r"\(\s*(?:double|float|int|char|long)\s*\)\s*[a-z_]\w*",
@@ -117,16 +164,49 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     ),
     (
         "control_flow",
-        ("if_else", "ifelse", "conditional", "conditionals", "ternary", "switch", "loop", "loops",
-         "while", "while_loop", "for_loop", "do_while", "pattern", "patterns", "control", "branch", "grade", "odd_even", "prime"),
+        (
+            "if_else",
+            "ifelse",
+            "conditional",
+            "conditionals",
+            "ternary",
+            "switch",
+            "loop",
+            "loops",
+            "while",
+            "while_loop",
+            "for_loop",
+            "do_while",
+            "pattern",
+            "patterns",
+            "control",
+            "branch",
+            "grade",
+            "odd_even",
+            "prime",
+        ),
         (r"\bif\s*\(", r"\belse\b", r"\bwhile\s*\(", r"\bfor\s*\(", r"\bswitch\s*\(", r"\?[^?:\n]+:[^:\n]+"),
         ("control flow", "conditionals", "loops", "if else", "while", "ternary", "switch"),
     ),
     (
         "functions",
-        ("function", "functions", "func", "method", "methods", "pass_by", "call_by", "overload", "factorial", "ncr", "binomial"),
-        (r"^\s*(?:void|int|double|float|char|bool|long|string|auto|std::string)\s+(?!main\b)[A-Za-z_]\w*\s*\([^;]*\)\s*\{",
-         r"^\s*def\s+[A-Za-z_]\w*\s*\("),
+        (
+            "function",
+            "functions",
+            "func",
+            "method",
+            "methods",
+            "pass_by",
+            "call_by",
+            "overload",
+            "factorial",
+            "ncr",
+            "binomial",
+        ),
+        (
+            r"^\s*(?:void|int|double|float|char|bool|long|string|auto|std::string)\s+(?!main\b)[A-Za-z_]\w*\s*\([^;]*\)\s*\{",
+            r"^\s*def\s+[A-Za-z_]\w*\s*\(",
+        ),
         ("functions", "methods", "overload", "parameters", "arguments"),
     ),
     (
@@ -137,14 +217,30 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     ),
     (
         "arrays",
-        ("array", "arrays", "subarray", "kadane", "matrix", "2d_array", "linear_search", "reverse_array", "majority"),
+        (
+            "array",
+            "arrays",
+            "subarray",
+            "kadane",
+            "matrix",
+            "2d_array",
+            "linear_search",
+            "reverse_array",
+            "majority",
+        ),
         (r"\b(?:int|double|float|char|long|string)\s+[A-Za-z_]\w*\s*\[[^\]]*\]", r"\bvector\s*<"),
         ("arrays", "array", "matrix", "subarray", "arrays and hashing"),
     ),
     (
         "strings",
         ("string", "strings", "palindrome", "anagram", "substr", "substring", "char_array", "cstring"),
-        (r"#include\s*<string>", r"\bstd::string\b", r"\bstring\s+[A-Za-z_]\w*", r"\.substr\s*\(", r"\.length\s*\("),
+        (
+            r"#include\s*<string>",
+            r"\bstd::string\b",
+            r"\bstring\s+[A-Za-z_]\w*",
+            r"\.substr\s*\(",
+            r"\.length\s*\(",
+        ),
         ("strings", "string", "strings and arrays", "string handling"),
     ),
     (
@@ -162,7 +258,11 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     (
         "dynamic_memory",
         ("dynamic_memory", "heap", "malloc", "calloc", "new_delete"),
-        (r"\bnew\s+[A-Za-z_]\w*(?:\s*\[|\s*\()", r"\bdelete(?:\[\])?\s+[A-Za-z_]\w*", r"\b(?:malloc|calloc|realloc|free)\s*\("),
+        (
+            r"\bnew\s+[A-Za-z_]\w*(?:\s*\[|\s*\()",
+            r"\bdelete(?:\[\])?\s+[A-Za-z_]\w*",
+            r"\b(?:malloc|calloc|realloc|free)\s*\(",
+        ),
         ("dynamic memory", "heap", "malloc", "new delete"),
     ),
     (
@@ -174,7 +274,9 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     (
         "classes_objects",
         ("class", "classes", "object", "objects", "oop", "oops", "encapsulation"),
-        (r"^\s*(?:public\s+|private\s+|protected\s+|abstract\s+|final\s+|export\s+)?class\s+[A-Za-z_]\w*(?:\s*:\s*(?:public|private|protected))?",),
+        (
+            r"^\s*(?:public\s+|private\s+|protected\s+|abstract\s+|final\s+|export\s+)?class\s+[A-Za-z_]\w*(?:\s*:\s*(?:public|private|protected))?",
+        ),
         ("classes & objects", "classes and objects", "object-oriented", "oop", "encapsulation"),
     ),
     (
@@ -198,7 +300,10 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     (
         "inheritance",
         ("inheritance", "subclass", "derived", "base_class"),
-        (r"\bclass\s+[A-Za-z_]\w*\s*:\s*(?:public|protected|private)\s+[A-Za-z_]\w*", r"\bextends\s+[A-Za-z_]\w*"),
+        (
+            r"\bclass\s+[A-Za-z_]\w*\s*:\s*(?:public|protected|private)\s+[A-Za-z_]\w*",
+            r"\bextends\s+[A-Za-z_]\w*",
+        ),
         ("inheritance",),
     ),
     (
@@ -268,8 +373,10 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     (
         "stl_containers",
         ("stl", "vector", "map", "unordered_map", "set", "deque", "priority_queue", "iterator", "iterators"),
-        (r"#include\s*<(?:vector|map|unordered_map|set|unordered_set|list|deque|algorithm|iterator)>",
-         r"\b(?:vector|unordered_map|map|set|priority_queue|deque)\s*<"),
+        (
+            r"#include\s*<(?:vector|map|unordered_map|set|unordered_set|list|deque|algorithm|iterator)>",
+            r"\b(?:vector|unordered_map|map|set|priority_queue|deque)\s*<",
+        ),
         ("stl containers", "stl iterators", "stl", "collections"),
     ),
     (
@@ -280,13 +387,32 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     ),
     (
         "recursion_backtracking",
-        ("recursion", "recursive", "backtracking", "n_queens", "sudoku", "permutations", "subsets", "fibonacci"),
+        (
+            "recursion",
+            "recursive",
+            "backtracking",
+            "n_queens",
+            "sudoku",
+            "permutations",
+            "subsets",
+            "fibonacci",
+        ),
         (r"\bbacktrack\s*\(",),
         ("recursion", "backtracking"),
     ),
     (
         "sorting_searching",
-        ("sort", "sorting", "binary_search", "merge_sort", "quick_sort", "bubble_sort", "insertion_sort", "selection_sort", "search"),
+        (
+            "sort",
+            "sorting",
+            "binary_search",
+            "merge_sort",
+            "quick_sort",
+            "bubble_sort",
+            "insertion_sort",
+            "selection_sort",
+            "search",
+        ),
         (r"\b(?:merge_sort|mergeSort|quick_sort|quickSort|binary_search|binarySearch)\b",),
         ("sorting", "searching", "binary search"),
     ),
@@ -310,13 +436,38 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     ),
     (
         "trees",
-        ("tree", "trees", "bst", "binary_tree", "avl", "trie", "heap", "segment_tree", "traversal", "inorder", "preorder", "postorder"),
+        (
+            "tree",
+            "trees",
+            "bst",
+            "binary_tree",
+            "avl",
+            "trie",
+            "heap",
+            "segment_tree",
+            "traversal",
+            "inorder",
+            "preorder",
+            "postorder",
+        ),
         (r"\bstruct\s+TreeNode\b", r"->left\b.*->right\b"),
         ("trees", "binary trees", "bst", "heaps"),
     ),
     (
         "graphs",
-        ("graph", "graphs", "bfs", "dfs", "dijkstra", "topological", "mst", "kruskal", "prim", "union_find", "dsu"),
+        (
+            "graph",
+            "graphs",
+            "bfs",
+            "dfs",
+            "dijkstra",
+            "topological",
+            "mst",
+            "kruskal",
+            "prim",
+            "union_find",
+            "dsu",
+        ),
         (r"\b(?:bfs|dfs|dijkstra|adj_list|adjacency)\b",),
         ("graphs", "bfs", "dfs", "shortest paths"),
     ),
@@ -334,7 +485,18 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     ),
     (
         "react_components_hooks",
-        ("component", "components", "hook", "hooks", "usestate", "useeffect", "jsx", "tsx", "props", "context"),
+        (
+            "component",
+            "components",
+            "hook",
+            "hooks",
+            "usestate",
+            "useeffect",
+            "jsx",
+            "tsx",
+            "props",
+            "context",
+        ),
         (
             r"\buse(?:State|Effect|Memo|Callback|Ref|Context|Reducer)\s*\(",
             r"export\s+(?:default\s+)?function\s+[A-Z]\w*\s*\(",
@@ -364,7 +526,18 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     ),
     (
         "rest_api_http_routing",
-        ("api", "rest", "router", "endpoint", "endpoints", "fastapi", "express", "middleware", "http", "fetch"),
+        (
+            "api",
+            "rest",
+            "router",
+            "endpoint",
+            "endpoints",
+            "fastapi",
+            "express",
+            "middleware",
+            "http",
+            "fetch",
+        ),
         (
             r"@(?:app|router)\.(?:get|post|put|delete|patch)\s*\(",
             r"\bapp\.(?:get|post|put|delete|use)\s*\(",
@@ -395,7 +568,15 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
     ),
     (
         "python_decorators_generators",
-        ("decorator", "decorators", "generator", "generators", "comprehension", "dataclass", "context_manager"),
+        (
+            "decorator",
+            "decorators",
+            "generator",
+            "generators",
+            "comprehension",
+            "dataclass",
+            "context_manager",
+        ),
         (
             r"^\s*@[A-Za-z_][\w.]*",
             r"\byield\s+(?:from\s+)?\S+",
@@ -406,19 +587,95 @@ _CONCEPT_RULES: tuple[tuple[str, tuple[str, ...], tuple[str, ...], tuple[str, ..
 )
 
 _RAG_CONCEPT_EXPANSIONS: tuple[set[str], ...] = (
-    {"loop", "loops", "while", "for", "do", "for_loop", "while_loop", "do_while", "iteration", "control", "if", "else", "if_else", "ternary", "switch", "conditional", "branch", "pattern"},
-    {"cast", "casting", "typecast", "type_casting", "conversion", "operator", "operators", "arithmetic", "modulo", "bitwise"},
+    {
+        "loop",
+        "loops",
+        "while",
+        "for",
+        "do",
+        "for_loop",
+        "while_loop",
+        "do_while",
+        "iteration",
+        "control",
+        "if",
+        "else",
+        "if_else",
+        "ternary",
+        "switch",
+        "conditional",
+        "branch",
+        "pattern",
+    },
+    {
+        "cast",
+        "casting",
+        "typecast",
+        "type_casting",
+        "conversion",
+        "operator",
+        "operators",
+        "arithmetic",
+        "modulo",
+        "bitwise",
+    },
     {"input", "output", "cin", "cout", "io", "scanf", "printf", "sum", "getting_input", "getline"},
-    {"variable", "variables", "datatype", "data_type", "int", "float", "double", "char", "bool", "sizeof", "primitive"},
+    {
+        "variable",
+        "variables",
+        "datatype",
+        "data_type",
+        "int",
+        "float",
+        "double",
+        "char",
+        "bool",
+        "sizeof",
+        "primitive",
+    },
     {"pointer", "pointers", "ptr", "address", "dereference", "reference", "references", "nullptr"},
-    {"function", "functions", "func", "method", "return", "parameters", "arguments", "recursion", "factorial", "prime", "fibonacci"},
+    {
+        "function",
+        "functions",
+        "func",
+        "method",
+        "return",
+        "parameters",
+        "arguments",
+        "recursion",
+        "factorial",
+        "prime",
+        "fibonacci",
+    },
     {"array", "arrays", "vector", "subarray", "matrix", "string", "strings", "palindrome", "anagram"},
-    {"class", "classes", "object", "objects", "oop", "struct", "constructor", "inheritance", "polymorphism", "virtual"},
+    {
+        "class",
+        "classes",
+        "object",
+        "objects",
+        "oop",
+        "struct",
+        "constructor",
+        "inheritance",
+        "polymorphism",
+        "virtual",
+    },
     {"linked", "list", "node", "stack", "queue", "tree", "bst", "graph", "bfs", "dfs", "dp", "dsa"},
     {"react", "hook", "hooks", "usestate", "useeffect", "component", "jsx", "tsx", "typescript", "interface"},
     {"async", "await", "promise", "api", "rest", "endpoint", "router", "http", "sql", "query", "join"},
     {"rust", "ownership", "borrow", "trait", "impl", "match", "go", "goroutine", "decorator", "generator"},
-    {"cpp", "cplusplus", "dsa", "algorithm", "algorithms", "problem", "problems", "interview", "practice", "exercise"},
+    {
+        "cpp",
+        "cplusplus",
+        "dsa",
+        "algorithm",
+        "algorithms",
+        "problem",
+        "problems",
+        "interview",
+        "practice",
+        "exercise",
+    },
 )
 
 _TECH_ALIAS_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -652,10 +909,11 @@ def analyze_source_file(
     stat = path.stat()
     modified_at = datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat()
 
-    has_compiled = any(
-        path.with_suffix(c_ext).exists()
-        for c_ext in COMPILED_ARTIFACT_EXTS
-    ) if ext in {".cpp", ".cc", ".cxx", ".c", ".java"} else False
+    has_compiled = (
+        any(path.with_suffix(c_ext).exists() for c_ext in COMPILED_ARTIFACT_EXTS)
+        if ext in {".cpp", ".cc", ".cxx", ".c", ".java"}
+        else False
+    )
 
     line_count, code_lines, body_lines = _strip_comments_and_count(text, language)
     file_state = _classify_file_state(text, code_lines, body_lines, has_compiled, language)
@@ -773,8 +1031,7 @@ def _chunk_source_text(text: str, rel_path: str, concepts: list[str]) -> list[di
 # ---------------------------------------------------------------------------
 
 _CONCEPT_TOPIC_TERMS: dict[str, tuple[str, ...]] = {
-    concept_id: topic_terms
-    for concept_id, _, _, topic_terms in _CONCEPT_RULES
+    concept_id: topic_terms for concept_id, _, _, topic_terms in _CONCEPT_RULES
 }
 
 
@@ -825,7 +1082,11 @@ def _topic_match_score(topic: dict[str, Any], file_info: dict[str, Any]) -> tupl
         is_fname_concept = concept_id in filename_concepts
 
         # Suppress ambient boilerplate signals when the file clearly practices a different specific topic
-        if concept_id == "basics_compilation" and not is_fname_concept and (filename_concepts or len(code_concepts) > 1):
+        if (
+            concept_id == "basics_compilation"
+            and not is_fname_concept
+            and (filename_concepts or len(code_concepts) > 1)
+        ):
             continue
         if concept_id == "variables_data_types" and not is_fname_concept and filename_concepts:
             continue
@@ -833,7 +1094,12 @@ def _topic_match_score(topic: dict[str, Any], file_info: dict[str, Any]) -> tupl
             continue
         if concept_id == "input_output" and not is_fname_concept and filename_concepts:
             continue
-        if concept_id == "control_flow" and not is_fname_concept and filename_concepts and "control_flow" not in filename_concepts:
+        if (
+            concept_id == "control_flow"
+            and not is_fname_concept
+            and filename_concepts
+            and "control_flow" not in filename_concepts
+        ):
             continue
 
         code_verified = True
@@ -855,11 +1121,27 @@ def _topic_match_score(topic: dict[str, Any], file_info: dict[str, Any]) -> tupl
     #    require BOTH filename/topic overlap AND matching identifier tokens in actual code
     #    (with string literals stripped so `cout << "no pointers here"` never fools it).
     has_builtin_rule_for_topic = any(
-        any(_phrase_in_text(term, topic_text) for term in terms)
-        for terms in _CONCEPT_TOPIC_TERMS.values()
+        any(_phrase_in_text(term, topic_text) for term in terms) for terms in _CONCEPT_TOPIC_TERMS.values()
     )
     if not code_verified and not has_builtin_rule_for_topic:
-        stop = {"and", "the", "of", "in", "to", "with", "for", "cpp", "py", "java", "js", "my", "test", "main", "two", "numbers"}
+        stop = {
+            "and",
+            "the",
+            "of",
+            "in",
+            "to",
+            "with",
+            "for",
+            "cpp",
+            "py",
+            "java",
+            "js",
+            "my",
+            "test",
+            "main",
+            "two",
+            "numbers",
+        }
         clean_stem_tokens = stem_tokens - stop
         clean_topic_tokens = topic_tokens - stop
         overlap = clean_stem_tokens & clean_topic_tokens
@@ -883,6 +1165,7 @@ def _topic_match_score(topic: dict[str, Any], file_info: dict[str, Any]) -> tupl
 # ---------------------------------------------------------------------------
 # Folder Link Management & Sync
 # ---------------------------------------------------------------------------
+
 
 def pick_local_folder(initial_dir: str | None = None) -> str | None:
     """Open a native OS folder selection window and return the chosen absolute path (or None if cancelled).
@@ -1096,9 +1379,7 @@ def _upsert_file_chunks(
     # Remove old chunks for this file
     old_ids = [
         r["id"]
-        for r in conn.execute(
-            "SELECT id FROM learning_code_chunks WHERE file_id = ?", (file_id,)
-        ).fetchall()
+        for r in conn.execute("SELECT id FROM learning_code_chunks WHERE file_id = ?", (file_id,)).fetchall()
     ]
     if old_ids:
         try:
@@ -1221,10 +1502,11 @@ def sync_roadmap_folder(
         for rel_path, fpath in discovered_rels.items():
             old = existing_rows.get(rel_path)
             ext = fpath.suffix.lower()
-            has_compiled = any(
-                fpath.with_suffix(c_ext).exists()
-                for c_ext in COMPILED_ARTIFACT_EXTS
-            ) if ext in {".cpp", ".cc", ".cxx", ".c", ".java"} else False
+            has_compiled = (
+                any(fpath.with_suffix(c_ext).exists() for c_ext in COMPILED_ARTIFACT_EXTS)
+                if ext in {".cpp", ".cc", ".cxx", ".c", ".java"}
+                else False
+            )
 
             stat = fpath.stat()
             mod_iso = datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat()
@@ -1240,10 +1522,9 @@ def sync_roadmap_folder(
                 if not stat_unchanged and old is not None:
                     raw_bytes = fpath.read_bytes()
                     quick_hash = hashlib.sha256(raw_bytes).hexdigest()
-                    unchanged = (
-                        old["content_hash"] == quick_hash
-                        and bool(old["has_compiled_artifact"]) == bool(has_compiled)
-                    )
+                    unchanged = old["content_hash"] == quick_hash and bool(
+                        old["has_compiled_artifact"]
+                    ) == bool(has_compiled)
                 else:
                     unchanged = stat_unchanged
 
@@ -1575,6 +1856,7 @@ def sync_all_linked_folders(embed: Embedder | None = None) -> list[dict[str, Any
 # Code Completion Suggestions (Confirm / Dismiss)
 # ---------------------------------------------------------------------------
 
+
 def list_code_suggestions(
     *,
     roadmap_id: int | None = None,
@@ -1651,11 +1933,57 @@ def resolve_code_suggestion(
 # ---------------------------------------------------------------------------
 
 _RAG_STOP_WORDS = {
-    "what", "which", "where", "when", "why", "how", "is", "are", "was", "were",
-    "the", "a", "an", "of", "to", "in", "on", "for", "with", "about", "from",
-    "my", "me", "i", "you", "your", "did", "do", "have", "has", "code", "file",
-    "files", "folder", "show", "check", "tell", "explain", "next", "give", "some",
-    "till", "until", "so", "far", "like", "mean", "level", "please", "can", "could",
+    "what",
+    "which",
+    "where",
+    "when",
+    "why",
+    "how",
+    "is",
+    "are",
+    "was",
+    "were",
+    "the",
+    "a",
+    "an",
+    "of",
+    "to",
+    "in",
+    "on",
+    "for",
+    "with",
+    "about",
+    "from",
+    "my",
+    "me",
+    "i",
+    "you",
+    "your",
+    "did",
+    "do",
+    "have",
+    "has",
+    "code",
+    "file",
+    "files",
+    "folder",
+    "show",
+    "check",
+    "tell",
+    "explain",
+    "next",
+    "give",
+    "some",
+    "till",
+    "until",
+    "so",
+    "far",
+    "like",
+    "mean",
+    "level",
+    "please",
+    "can",
+    "could",
 }
 
 
@@ -1702,6 +2030,7 @@ def _fuzzy_token_overlap(query_tokens: set[str], target_tokens: set[str]) -> flo
     except Exception:
         try:
             from rapidfuzz import fuzz as _rf_fuzz
+
             sim_fn = _rf_fuzz.ratio
         except Exception:
             return 0.0
@@ -1811,7 +2140,9 @@ def search_code_rag(
             stem_space = re.sub(r"[_\-]+", " ", Path(row["rel_path"]).stem.lower()).strip()
             phrase_bonus = 0.35 if (len(stem_space) >= 3 and stem_space in norm_phrase) else 0.0
 
-            lex_score = exact_hits * 0.24 + filename_hits * 0.22 + concept_hits * 0.09 + fuzzy_bonus + phrase_bonus
+            lex_score = (
+                exact_hits * 0.24 + filename_hits * 0.22 + concept_hits * 0.09 + fuzzy_bonus + phrase_bonus
+            )
             vec_score = _cosine_blob(query_vec, row["embedding"]) if query_vec else 0.0
             combined_extra = lex_score + (vec_score * 0.65 if vec_score >= 0.30 else 0.0)
 
@@ -1851,6 +2182,7 @@ def search_code_rag(
 # Insights & Friendly Companion Recap
 # ---------------------------------------------------------------------------
 
+
 def get_roadmap_code_insights(roadmap_id: int) -> dict[str, Any]:
     """Return full code-tracking state and a warm friend-like progress recap for a roadmap."""
     roadmap = progress.get_roadmap(roadmap_id)
@@ -1860,8 +2192,7 @@ def get_roadmap_code_insights(roadmap_id: int) -> dict[str, Any]:
 
     with schema.connect() as conn:
         file_rows = conn.execute(
-            "SELECT * FROM learning_code_files WHERE roadmap_id = ? "
-            "ORDER BY modified_at DESC, rel_path ASC",
+            "SELECT * FROM learning_code_files WHERE roadmap_id = ? ORDER BY modified_at DESC, rel_path ASC",
             (roadmap_id,),
         ).fetchall()
         evidence_rows = conn.execute(
@@ -1970,9 +2301,7 @@ def _compose_friendly_recap(
                 f"in your **{roadmap_name}** folder ({recent_names})."
             )
     elif done_n > 0:
-        parts.append(
-            f"You're at **{done_n}/{total_topics}** completed topics in **{roadmap_name}**."
-        )
+        parts.append(f"You're at **{done_n}/{total_topics}** completed topics in **{roadmap_name}**.")
     else:
         parts.append(
             f"Your **{roadmap_name}** folder is linked and ready — as soon as you start coding files there, I'll track your progress automatically."
@@ -2104,7 +2433,9 @@ def build_rag_prompt_context(
     for link in links:
         roadmap_tokens.update(_slug_tokens(link.get("roadmap_name") or ""))
     combined_tokens = set(_slug_tokens(combined_text))
-    has_code_cue = bool(_CODE_OR_LEARNING_CUE_RE.search(combined_text)) or bool(combined_tokens & roadmap_tokens)
+    has_code_cue = bool(_CODE_OR_LEARNING_CUE_RE.search(combined_text)) or bool(
+        combined_tokens & roadmap_tokens
+    )
     if not has_code_cue:
         return ""
 
@@ -2116,7 +2447,7 @@ def build_rag_prompt_context(
             try:
                 ins = get_roadmap_code_insights(int(link["roadmap_id"]))
                 practiced_names: list[str] = []
-                for f in (ins.get("recent_files") or []):
+                for f in ins.get("recent_files") or []:
                     if isinstance(f, dict):
                         if f.get("file_state") == "practiced" and f.get("rel_path"):
                             practiced_names.append(Path(str(f["rel_path"])).name)

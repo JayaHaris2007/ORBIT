@@ -102,10 +102,12 @@ def test_gemini_503_transient_retry_and_fallback():
             pass
 
         def read(self):
-            return json.dumps({
-                "candidates": [{"content": {"parts": [{"text": "Recovered from 503!"}]}}],
-                "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5},
-            }).encode("utf-8")
+            return json.dumps(
+                {
+                    "candidates": [{"content": {"parts": [{"text": "Recovered from 503!"}]}}],
+                    "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5},
+                }
+            ).encode("utf-8")
 
     def _fake_urlopen(req, timeout=60.0):
         nonlocal call_count
@@ -142,11 +144,13 @@ def test_ws_rejects_query_param_key_and_accepts_inband_config():
         assert ack1["active"] is False
 
         # Sending key in-band activates Gemini for the session
-        ws.send_json({
-            "type": "set_gemini_config",
-            "gemini_api_key": "AQ.inband-secret",
-            "gemini_model": "gemini-3.5-flash",
-        })
+        ws.send_json(
+            {
+                "type": "set_gemini_config",
+                "gemini_api_key": "AQ.inband-secret",
+                "gemini_model": "gemini-3.5-flash",
+            }
+        )
         ack2 = ws.receive_json()
         assert ack2["type"] == "gemini_config_set"
         assert ack2["active"] is True

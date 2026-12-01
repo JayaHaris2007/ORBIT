@@ -46,6 +46,7 @@ def _persist_env_model(model_name: str) -> None:
         return
     try:
         from spidey_launcher import save_env_values
+
         save_env_values({"OLLAMA_MODEL": model_name})
     except Exception:
         pass
@@ -66,6 +67,7 @@ async def select_ollama_model(payload: OllamaSelectPayload):
     resolved = requested
     if info.get("reachable") and info.get("models"):
         from services.llm import _match_installed_model
+
         matched = _match_installed_model(requested, info["models"])
         if matched:
             resolved = matched
@@ -111,7 +113,9 @@ async def pull_ollama_model(payload: OllamaPullPayload):
                 err_txt = exc.reason
             raise RuntimeError(f"Ollama pull failed ({exc.code}): {err_txt[:200]}") from exc
         except urllib.error.URLError as exc:
-            raise RuntimeError(f"Ollama is not running at {a.OLLAMA_URL}. Start it with `ollama serve`.") from exc
+            raise RuntimeError(
+                f"Ollama is not running at {a.OLLAMA_URL}. Start it with `ollama serve`."
+            ) from exc
 
     try:
         pull_res = await asyncio.to_thread(_do_pull)
@@ -154,7 +158,9 @@ async def health():
         "database": str(a.DATABASE_PATH),
         "semantic_memory": os.environ.get("AI_ENABLE_SEMANTIC_MEMORY", "1") != "0",
         "scheduler_running": a.reminder_scheduler.running if hasattr(a, "reminder_scheduler") else False,
-        "scheduled_jobs": len(a.reminder_scheduler.get_jobs()) if hasattr(a, "reminder_scheduler") and a.reminder_scheduler.running else 0,
+        "scheduled_jobs": len(a.reminder_scheduler.get_jobs())
+        if hasattr(a, "reminder_scheduler") and a.reminder_scheduler.running
+        else 0,
         "active_ws_clients": len(a.ws_manager.active) if hasattr(a, "ws_manager") else 0,
         "models": REGISTRY.get_status_summary() if hasattr(REGISTRY, "get_status_summary") else {},
     }

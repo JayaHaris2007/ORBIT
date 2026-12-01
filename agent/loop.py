@@ -108,6 +108,7 @@ def is_think_unsupported_error(detail: str) -> bool:
 def resolve_active_ollama_model() -> str:
     try:
         from services.llm import get_active_ollama_model
+
         active = get_active_ollama_model()
         if active:
             return active
@@ -266,7 +267,10 @@ def _build_ollama_chat_payload(
 ) -> tuple[str, dict[str, Any], int]:
     try:
         import app as _app_mod
-        base_url = getattr(_app_mod, "OLLAMA_URL", None) or os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+
+        base_url = getattr(_app_mod, "OLLAMA_URL", None) or os.environ.get(
+            "OLLAMA_URL", "http://127.0.0.1:11434"
+        )
     except Exception:
         base_url = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
     url = base_url.rstrip("/") + "/api/chat"
@@ -317,6 +321,7 @@ def _inject_fallback_workspace_context(messages: list[dict[str, Any]]) -> None:
         return
     try:
         import app as _app_mod
+
         extra = _app_mod._productivity_context(user_prompt)
         if extra:
             messages[0] = {
@@ -375,7 +380,9 @@ def _ollama_chat_request(
                 _inject_fallback_workspace_context(messages)
                 continue
             log.warning("Ollama chat HTTP %s failed: %s", http_exc.code, err_body[:200])
-            raise RuntimeError(f"Ollama HTTP error {http_exc.code}: {err_body[:200] or http_exc.reason}") from http_exc
+            raise RuntimeError(
+                f"Ollama HTTP error {http_exc.code}: {err_body[:200] or http_exc.reason}"
+            ) from http_exc
         except Exception as exc:
             log.warning("Ollama chat request failed: %s", exc)
             raise RuntimeError(f"Ollama request error: {exc}") from exc
@@ -412,11 +419,15 @@ async def _ollama_chat_stream(
                 if resp.status >= 400:
                     body = await resp.text()
                     if resp.status == 400 and "think" in payload and is_think_unsupported_error(body):
-                        log.info("Model %s does not support 'think' parameter; retrying stream without it.", model)
+                        log.info(
+                            "Model %s does not support 'think' parameter; retrying stream without it.", model
+                        )
                         _MODELS_WITHOUT_THINK.add(model)
                         continue
                     if resp.status == 400 and "tools" in payload and is_tools_unsupported_error(body):
-                        log.info("Model %s does not support native tools; streaming in plain-chat mode.", model)
+                        log.info(
+                            "Model %s does not support native tools; streaming in plain-chat mode.", model
+                        )
                         _MODELS_WITHOUT_TOOLS.add(model)
                         _inject_fallback_workspace_context(messages)
                         continue
@@ -591,25 +602,31 @@ def _execute_tool_calls(
         raw_args = func_obj.get("arguments", {})
 
         safe_args = {}
-        for k, v in (raw_args.items() if isinstance(raw_args, dict) else {}):
+        for k, v in raw_args.items() if isinstance(raw_args, dict) else {}:
             safe_args[k] = f"{str(v)[:80]}..." if isinstance(v, str) and len(str(v)) > 80 else v
         log.info("Executing tool: %s with args: %s", tool_name, safe_args)
 
         t0 = time.perf_counter()
         tool_result = validate_and_execute_tool(tool_name, raw_args, ctx)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        log.info("Tool %s finished in %.1fms with status: %s", tool_name, elapsed_ms, tool_result.get("status"))
-        ctx.tools_called.append({
-            "name": tool_name,
-            "args": raw_args if isinstance(raw_args, dict) else {},
-            "result": tool_result,
-        })
+        log.info(
+            "Tool %s finished in %.1fms with status: %s", tool_name, elapsed_ms, tool_result.get("status")
+        )
+        ctx.tools_called.append(
+            {
+                "name": tool_name,
+                "args": raw_args if isinstance(raw_args, dict) else {},
+                "result": tool_result,
+            }
+        )
 
-        tool_messages.append({
-            "role": "tool",
-            "tool_name": tool_name,
-            "content": json.dumps(tool_result),
-        })
+        tool_messages.append(
+            {
+                "role": "tool",
+                "tool_name": tool_name,
+                "content": json.dumps(tool_result),
+            }
+        )
 
     return total_tool_calls, tool_messages
 

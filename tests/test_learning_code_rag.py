@@ -133,13 +133,18 @@ def test_folder_sync_suggest_and_confirm_workflow(isolated_learning_env):
     confirmed = code_rag.resolve_code_suggestion(basics_sugg["id"], "confirmed")
     assert confirmed["suggestion_state"] == "confirmed"
     detail_after = progress.get_roadmap(rm_id)
-    assert next(t for t in detail_after["topics"] if t["name"] == "Basics & Compilation")["status"] == "completed"
+    assert (
+        next(t for t in detail_after["topics"] if t["name"] == "Basics & Compilation")["status"]
+        == "completed"
+    )
 
     # Dismiss Variables suggestion -> stays dismissed across re-sync until file changes
     var_sugg = next(s for s in suggestions if s["topic_name"] == "Variables & Data Types")
     code_rag.resolve_code_suggestion(var_sugg["id"], "dismissed")
     code_rag.sync_roadmap_folder(rm_id)
-    remaining_names = {s["topic_name"] for s in code_rag.list_code_suggestions(roadmap_id=rm_id, state="pending")}
+    remaining_names = {
+        s["topic_name"] for s in code_rag.list_code_suggestions(roadmap_id=rm_id, state="pending")
+    }
     assert "Variables & Data Types" not in remaining_names
 
 

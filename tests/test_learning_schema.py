@@ -29,9 +29,7 @@ def _counts(db_file):
             "learning_settings",
         )
         return {
-            table: connection.execute(
-                f"SELECT COUNT(*) AS n FROM {table}"
-            ).fetchone()["n"]
+            table: connection.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"]
             for table in tables
         }
 
@@ -56,28 +54,18 @@ def test_seed_loading_is_idempotent(learning_db):
 def test_seeds_never_overwrite_user_edits(learning_db):
     roadmaps.load_seeds()
     with schema.connect() as connection:
-        connection.execute(
-            "UPDATE topics SET name = 'Renamed by me' WHERE name = 'Java Basics'"
-        )
-        connection.execute(
-            "UPDATE roadmaps SET name = 'My DSA Roadmap' WHERE name = 'Java & DSA'"
-        )
+        connection.execute("UPDATE topics SET name = 'Renamed by me' WHERE name = 'Java Basics'")
+        connection.execute("UPDATE roadmaps SET name = 'My DSA Roadmap' WHERE name = 'Java & DSA'")
 
     roadmaps.load_seeds()
 
     with schema.connect() as connection:
-        renamed_topic = connection.execute(
-            "SELECT id FROM topics WHERE name = 'Renamed by me'"
-        ).fetchone()
-        original_topic = connection.execute(
-            "SELECT id FROM topics WHERE name = 'Java Basics'"
-        ).fetchone()
+        renamed_topic = connection.execute("SELECT id FROM topics WHERE name = 'Renamed by me'").fetchone()
+        original_topic = connection.execute("SELECT id FROM topics WHERE name = 'Java Basics'").fetchone()
         renamed_roadmap = connection.execute(
             "SELECT id FROM roadmaps WHERE name = 'My DSA Roadmap'"
         ).fetchone()
-        original_roadmap = connection.execute(
-            "SELECT id FROM roadmaps WHERE name = 'Java & DSA'"
-        ).fetchone()
+        original_roadmap = connection.execute("SELECT id FROM roadmaps WHERE name = 'Java & DSA'").fetchone()
 
     assert renamed_topic is not None
     assert original_topic is None  # Not re-added after the rename.
@@ -94,12 +82,10 @@ def test_task_topic_links_are_unique(learning_db):
             "INSERT INTO tasks (title, priority, created_at, updated_at) "
             "VALUES ('Study Java', 'medium', 'now', 'now')"
         )
-        task_id = connection.execute(
-            "SELECT id FROM tasks WHERE title = 'Study Java'"
-        ).fetchone()["id"]
-        topic_id = connection.execute(
-            "SELECT id FROM topics WHERE name = 'Java Basics' LIMIT 1"
-        ).fetchone()["id"]
+        task_id = connection.execute("SELECT id FROM tasks WHERE title = 'Study Java'").fetchone()["id"]
+        topic_id = connection.execute("SELECT id FROM topics WHERE name = 'Java Basics' LIMIT 1").fetchone()[
+            "id"
+        ]
 
     with schema.connect() as connection:
         connection.execute(
@@ -127,12 +113,10 @@ def test_cascade_deletes_clean_up_learning_rows(learning_db):
             "INSERT INTO tasks (title, priority, created_at, updated_at) "
             "VALUES ('Study Java', 'medium', 'now', 'now')"
         )
-        task_id = connection.execute(
-            "SELECT id FROM tasks WHERE title = 'Study Java'"
-        ).fetchone()["id"]
-        topic_id = connection.execute(
-            "SELECT id FROM topics WHERE name = 'Java Basics' LIMIT 1"
-        ).fetchone()["id"]
+        task_id = connection.execute("SELECT id FROM tasks WHERE title = 'Study Java'").fetchone()["id"]
+        topic_id = connection.execute("SELECT id FROM topics WHERE name = 'Java Basics' LIMIT 1").fetchone()[
+            "id"
+        ]
         connection.execute(
             "INSERT INTO task_topic_links (task_id, topic_id, confidence, "
             "state, source, created_at) VALUES (?, ?, 0.9, 'confirmed', "
@@ -144,20 +128,16 @@ def test_cascade_deletes_clean_up_learning_rows(learning_db):
             "created_at) VALUES (?, ?, 'planned', 'now')",
             (topic_id, task_id),
         )
-        roadmap_id = connection.execute(
-            "SELECT roadmap_id FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()["roadmap_id"]
+        roadmap_id = connection.execute("SELECT roadmap_id FROM topics WHERE id = ?", (topic_id,)).fetchone()[
+            "roadmap_id"
+        ]
 
     with schema.connect() as connection:
         connection.execute("DELETE FROM roadmaps WHERE id = ?", (roadmap_id,))
 
     with schema.connect() as connection:
-        link_count = connection.execute(
-            "SELECT COUNT(*) AS n FROM task_topic_links"
-        ).fetchone()["n"]
-        activity_count = connection.execute(
-            "SELECT COUNT(*) AS n FROM learning_activities"
-        ).fetchone()["n"]
+        link_count = connection.execute("SELECT COUNT(*) AS n FROM task_topic_links").fetchone()["n"]
+        activity_count = connection.execute("SELECT COUNT(*) AS n FROM learning_activities").fetchone()["n"]
         topic_count = connection.execute(
             "SELECT COUNT(*) AS n FROM topics WHERE roadmap_id = ?", (roadmap_id,)
         ).fetchone()["n"]
@@ -178,12 +158,10 @@ def test_deleting_a_task_cascades_to_links(learning_db):
             "INSERT INTO tasks (title, priority, created_at, updated_at) "
             "VALUES ('Study Java', 'medium', 'now', 'now')"
         )
-        task_id = connection.execute(
-            "SELECT id FROM tasks WHERE title = 'Study Java'"
-        ).fetchone()["id"]
-        topic_id = connection.execute(
-            "SELECT id FROM topics WHERE name = 'Java Basics' LIMIT 1"
-        ).fetchone()["id"]
+        task_id = connection.execute("SELECT id FROM tasks WHERE title = 'Study Java'").fetchone()["id"]
+        topic_id = connection.execute("SELECT id FROM topics WHERE name = 'Java Basics' LIMIT 1").fetchone()[
+            "id"
+        ]
         connection.execute(
             "INSERT INTO task_topic_links (task_id, topic_id, confidence, "
             "state, source, created_at) VALUES (?, ?, 0.9, 'suggested', "

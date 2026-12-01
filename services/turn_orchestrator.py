@@ -53,7 +53,9 @@ def _fallback_error_reply(err: Exception, local_error_msg: str | None, channel: 
     )
 
 
-def _prepare_history_and_memories(chat_id: str, prompt: str) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
+def _prepare_history_and_memories(
+    chat_id: str, prompt: str
+) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
     a = _app()
     stripped = prompt.strip()
     a.memory_store.add_message(chat_id, "user", stripped)

@@ -245,9 +245,7 @@ def update_habit(habit_id: int, payload: dict[str, Any] = Body(...)):
 
 
 @router.put("/api/habits/{habit_id}/completions/{completion_date}")
-def set_habit_completion(
-    habit_id: int, completion_date: str, payload: dict[str, Any] = Body(...)
-):
+def set_habit_completion(habit_id: int, completion_date: str, payload: dict[str, Any] = Body(...)):
     if not isinstance(payload, dict) or not isinstance(payload.get("completed"), bool):
         raise HTTPException(400, "'completed' must be a boolean.")
     a = _app()
@@ -256,9 +254,7 @@ def set_habit_completion(
         for item in a.memory_store.list_habits()
     )
     try:
-        habit = a.memory_store.set_habit_completion(
-            habit_id, completion_date, payload["completed"]
-        )
+        habit = a.memory_store.set_habit_completion(habit_id, completion_date, payload["completed"])
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
     if habit is None:
@@ -506,5 +502,3 @@ def reset_all_database_data():
         "deleted": deleted,
         "default_chat_id": a.DEFAULT_CHAT_ID,
     }
-
-

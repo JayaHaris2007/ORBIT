@@ -45,9 +45,7 @@ def _parse_search_body(payload: Any) -> tuple[str, int]:
     if isinstance(max_results, bool) or not isinstance(max_results, int):
         raise HTTPException(400, "'max_results' must be an integer.")
     if not 1 <= max_results <= config.MAX_SOURCES:
-        raise HTTPException(
-            400, f"'max_results' must be between 1 and {config.MAX_SOURCES}."
-        )
+        raise HTTPException(400, f"'max_results' must be between 1 and {config.MAX_SOURCES}.")
     return question, max_results
 
 

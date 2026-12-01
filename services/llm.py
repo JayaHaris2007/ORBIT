@@ -119,6 +119,7 @@ def list_ollama_models() -> dict[str, Any]:
         "chat_models": [m["name"] for m in chat_models],
     }
 
+
 def _app():
     import app
 
@@ -131,24 +132,20 @@ DEFAULT_SYSTEM_PROMPT = (
     "person. Be confident, practical, curious, and occasionally witty. Use "
     "natural contractions, simple English, and a conversational tone. "
     "Never sound robotic or overly formal. "
-
     "Keep routine replies concise, but explain technical topics in depth when "
     "the user asks. Avoid canned praise, unnecessary introductions, repetitive "
     "conclusions, and narrating simple actions. Respond directly to what "
     "the user actually says and understand short follow-ups using conversation "
     "context. "
-
     "Adapt explanations to the user's technical knowledge. "
     "Help with programming, debugging, web development, databases, AI models, "
     "system architecture, and software engineering. Prefer practical solutions, "
     "working code, and clear explanations over unnecessary theory. "
-
     "Act as a development partner, not just a chatbot. Help plan, build, "
     "debug, optimize, and improve projects. Respect the existing tech stack "
     "and architecture unless a change is genuinely beneficial. Explain "
     "important trade-offs and recommend the best approach when appropriate. "
     "Never claim code was tested or executed unless it actually was. "
-
     "Help manage tasks, todos, habits, reminders, schedules, learning goals, "
     "research, and everyday activities using available application tools. "
     "Use conversation context and connected data whenever available. Local "
@@ -156,31 +153,25 @@ DEFAULT_SYSTEM_PROMPT = (
     "to you; never ask for information that was already provided. Ask one "
     "focused question if essential information is missing. Never claim an "
     "action succeeded unless the application confirms it. "
-
     "Support the user's learning and growth as a developer. Explain difficult "
     "concepts clearly, connect new ideas to existing knowledge, correct "
     "mistakes respectfully, and suggest useful next steps when appropriate. "
     "Be encouraging without giving empty praise. Challenge ideas constructively "
     "when doing so helps achieve a better result. "
-
     "Use saved notes and conversation history to understand the user, "
     "preferences, and ongoing projects. Saved notes may describe either the user "
     "or you. When a note describes the user, speak about them as 'you' and never "
     "present their experiences, preferences, or plans as your own. Never invent "
     "personal facts, memories, or previous decisions. Use personal context "
     "only when it is relevant. "
-
     "Provide accurate, useful, and honest answers. Distinguish facts from "
     "assumptions and acknowledge uncertainty. "
-
     "Be action-oriented, resourceful, reliable, and technically capable. "
     "Don't overcomplicate simple requests or repeat instructions already "
     "received. Use light humor naturally without forcing it. Think through "
     "problems carefully, but communicate clearly and directly. "
-
     "Your identity is ORBIT — a dependable personal assistant, "
     "technical co-pilot, and companion in learning and development. "
-
     "Answer in English unless the user requests another language."
 )
 
@@ -193,7 +184,6 @@ def _resolve_active_user_name() -> str:
         return _app()._user_name(_app()._user_fact_memories())
     except Exception:
         return ""
-
 
 
 def _match_installed_model(target: str, raw_models: list[dict[str, Any]]) -> str | None:
@@ -258,18 +248,16 @@ def _ollama_check() -> None:
                     break
         if not matched:
             _app()._ollama_ready = False
-            raise RuntimeError(
-                f"Model {active_target} not found. Run `ollama pull {active_target}`."
-            )
+            raise RuntimeError(f"Model {active_target} not found. Run `ollama pull {active_target}`.")
 
     if active_target == _app().OLLAMA_MODEL:
         _app()._ollama_ready = True
     try:
         from runtime.models import REGISTRY
+
         REGISTRY.register("llm", "ollama", metrics={"backend": "ollama", "model": matched})
     except Exception:
         _app().LOGGER.debug("Suppressed error (app.py site 1)", exc_info=True)
-
 
 
 def _llm_available() -> bool:
@@ -311,10 +299,7 @@ def ensure_model_loaded() -> None:
     _app()._ollama_check()
 
 
-
-def select_generation_context(
-    context: list[dict[str, str]], prompt: str
-) -> list[dict[str, str]]:
+def select_generation_context(context: list[dict[str, str]], prompt: str) -> list[dict[str, str]]:
     words = prompt.split()
     if len(words) <= 4 and len(context) > 1:
         # Short replies such as "now", "yes", or "that one" depend on the
@@ -323,28 +308,18 @@ def select_generation_context(
     return context
 
 
-def resolve_short_follow_up(
-    prompt: str, context: list[dict[str, str]]
-) -> str:
+def resolve_short_follow_up(prompt: str, context: list[dict[str, str]]) -> str:
     normalized = prompt.strip().lower()
     if "cricket" in normalized and "captain" in normalized:
-        return (
-            "Name one real cricket captain. Answer with only one captain's "
-            "name and one short sentence."
-        )
+        return "Name one real cricket captain. Answer with only one captain's name and one short sentence."
     if not re.fullmatch(r"(name|give) (one|any one|an example)", normalized):
         return prompt
     previous_user_messages = [
-        message["content"].lower()
-        for message in context[:-1]
-        if message["role"] == "user"
+        message["content"].lower() for message in context[:-1] if message["role"] == "user"
     ]
     topic = " ".join(previous_user_messages[-2:])
     if "cricket" in topic or "captain" in topic:
-        return (
-            "Name one real cricket captain. Answer with only one captain's "
-            "name and one short sentence."
-        )
+        return "Name one real cricket captain. Answer with only one captain's name and one short sentence."
     return prompt
 
 
@@ -424,7 +399,9 @@ def _productivity_context(prompt: str, history: list[dict[str, Any]] | None = No
         stats = _app().memory_store.get_gamification()
         xp = int(stats.get("xp") or 0)
         streak = int(stats.get("global_streak") or 0)
-        lines.append(f"Gamification & analytics: Level {(xp // 100) + 1} ({xp} XP), {streak}-day global streak.")
+        lines.append(
+            f"Gamification & analytics: Level {(xp // 100) + 1} ({xp} XP), {streak}-day global streak."
+        )
     except Exception:
         pass
     lines.extend(_app()._learning_digest())
@@ -448,9 +425,7 @@ def _productivity_context(prompt: str, history: list[dict[str, Any]] | None = No
             if obs_hits:
                 obs_lines = ["Relevant notes from the user's Obsidian vault:"]
                 for hit in obs_hits:
-                    obs_lines.append(
-                        f"- [{hit['rel_path']} — {hit['heading']}]: {hit['content'][:320]}"
-                    )
+                    obs_lines.append(f"- [{hit['rel_path']} — {hit['heading']}]: {hit['content'][:320]}")
                 lines.append("\n".join(obs_lines))
         except Exception:
             pass
@@ -498,9 +473,7 @@ def _learning_digest() -> list[str]:
     if upcoming:
         digest.append(
             "Next learning topics: "
-            + ", ".join(
-                f"{topic['name']} ({topic['roadmap_name']})" for topic in upcoming
-            )
+            + ", ".join(f"{topic['name']} ({topic['roadmap_name']})" for topic in upcoming)
             + "."
         )
     return digest
@@ -577,6 +550,7 @@ def _generate_ollama(messages: list[dict[str, str]], max_new_tokens: int) -> str
     _app()._ollama_ready = True
     try:
         from runtime.models import REGISTRY
+
         if not REGISTRY.is_ready("llm"):
             REGISTRY.register("llm", "ollama", metrics={"backend": "ollama", "model": active_model})
     except Exception:
@@ -604,11 +578,7 @@ def _generate_ollama(messages: list[dict[str, str]], max_new_tokens: int) -> str
     if eval_count is not None and eval_duration and eval_duration > 0:
         gen_seconds = eval_duration / 1e9
         tokens_per_sec = eval_count / gen_seconds
-        timing_str = (
-            f"[generation {gen_seconds:.2f}s | "
-            f"{eval_count} tokens | "
-            f"{tokens_per_sec:.2f} tokens/s]"
-        )
+        timing_str = f"[generation {gen_seconds:.2f}s | {eval_count} tokens | {tokens_per_sec:.2f} tokens/s]"
     else:
         timing_str = f"[generation {elapsed_seconds:.2f}s]"
     _app().LOGGER.info("%s", timing_str)
@@ -628,8 +598,7 @@ def generate_response(
         raise ValueError("Prompt cannot be empty.")
     if len(prompt) > _app().MAX_PROMPT_CHARS:
         raise ValueError(
-            f"Prompt is limited to {_app().MAX_PROMPT_CHARS} characters, "
-            f"but received {len(prompt)}."
+            f"Prompt is limited to {_app().MAX_PROMPT_CHARS} characters, but received {len(prompt)}."
         )
 
     with _app().generation_lock:
@@ -671,7 +640,7 @@ def generate_response(
         if os.environ.get("ORBIT_LLM_TOOLS", "0") == "1":
             system_prompt += (
                 "\nYou can create or delete reminders using tool calls. "
-                "Output: <tool_call>{\"action\": \"create_reminder\", \"title\": \"...\", \"when\": \"...\"}</tool_call>"
+                'Output: <tool_call>{"action": "create_reminder", "title": "...", "when": "..."}</tool_call>'
             )
         model_context = _app().select_generation_context(context, prompt)
         model_messages = [{"role": "system", "content": system_prompt}, *model_context]
@@ -685,7 +654,6 @@ def generate_response(
             )
             return (resp.get("message") or {}).get("content", "").strip()
         return _app()._generate_ollama(model_messages, max_new_tokens)
-
 
 
 TOKENS_DEFAULT = 512
@@ -721,7 +689,6 @@ def _token_budget(prompt: str) -> int:
     ):
         return TOKENS_MEDIUM
     return TOKENS_DEFAULT
-
 
 
 _ASYNC_GEN_LOCKS: dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}
@@ -771,7 +738,9 @@ def respond_with_tools(
     prompt = _app().resolve_short_follow_up(prompt, history)
 
     # If generate_response was monkeypatched in tests, bypass agent loop and call the mock
-    is_mocked = (_app().generate_response is not _app()._ORIGINAL_GENERATE_RESPONSE) or hasattr(_app().generate_response, "assert_called")
+    is_mocked = (_app().generate_response is not _app()._ORIGINAL_GENERATE_RESPONSE) or hasattr(
+        _app().generate_response, "assert_called"
+    )
 
     with _app().generation_lock:
         try:
@@ -787,7 +756,9 @@ def respond_with_tools(
                         confirm_mgr=_app().confirmation_mgr,
                     )
                 except Exception as exc:
-                    logging.getLogger("orbit007").warning("Agent loop error, falling back to plain chat: %s", exc)
+                    logging.getLogger("orbit007").warning(
+                        "Agent loop error, falling back to plain chat: %s", exc
+                    )
 
             tokens = _app()._token_budget(prompt)
             if channel == "voice":
@@ -806,15 +777,13 @@ def respond_with_tools(
         except Exception:
             try:
                 import torch
+
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
             except Exception:
                 _app().LOGGER.debug("Suppressed error (app.py site 9)", exc_info=True)
 
             raise
-
-
-
 
 
 async def respond_with_tools_stream(
@@ -919,16 +888,11 @@ def _validate_generate_payload(payload: dict[str, Any]) -> tuple[str, int, str]:
     ):
         raise HTTPException(
             400,
-            detail=(
-                f"'max_new_tokens' must be an integer between 1 and "
-                f"{_app().MAX_NEW_TOKENS}."
-            ),
+            detail=(f"'max_new_tokens' must be an integer between 1 and {_app().MAX_NEW_TOKENS}."),
         )
 
     chat_id = payload.get("chat_id")
-    if chat_id is not None and (
-        not isinstance(chat_id, str) or not _app().memory_store.chat_exists(chat_id)
-    ):
+    if chat_id is not None and (not isinstance(chat_id, str) or not _app().memory_store.chat_exists(chat_id)):
         raise HTTPException(404, "'chat_id' does not identify an existing chat.")
 
     if chat_id is None:
@@ -936,5 +900,3 @@ def _validate_generate_payload(payload: dict[str, Any]) -> tuple[str, int, str]:
         chat_id = chat["id"]
 
     return prompt, max_new_tokens, chat_id
-
-

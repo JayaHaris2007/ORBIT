@@ -38,24 +38,17 @@ def build_weekly_nudge() -> str | None:
     percent = overview["completion_percent"]
     if done >= total:
         parts.append(
-            f"You've finished all {total} of your learning topics — "
-            "that's 100% complete. Nice work."
+            f"You've finished all {total} of your learning topics — that's 100% complete. Nice work."
         )
     else:
         in_progress = overview["in_progress_topics"]
-        middle = (
-            f", {in_progress} in progress" if in_progress else ""
-        )
-        parts.append(
-            f"You've completed {done} of {total} learning topics "
-            f"({percent}%{middle})."
-        )
+        middle = f", {in_progress} in progress" if in_progress else ""
+        parts.append(f"You've completed {done} of {total} learning topics ({percent}%{middle}).")
 
     candidates = progress.next_topics(limit=20)
-    idle = [
-        topic for topic in candidates
-        if topic["idle_days"] >= progress.IDLE_DAYS_FOR_REASON
-    ][:IDLE_TOPICS_IN_MESSAGE]
+    idle = [topic for topic in candidates if topic["idle_days"] >= progress.IDLE_DAYS_FOR_REASON][
+        :IDLE_TOPICS_IN_MESSAGE
+    ]
     for topic in idle:
         parts.append(
             f"You haven't touched {topic['name']} in "
@@ -67,9 +60,7 @@ def build_weekly_nudge() -> str | None:
         fresh = candidates[:NEXT_TOPICS_IN_MESSAGE]
         if fresh:
             first = fresh[0]
-            lead = (
-                f"{first['name']} ({first['roadmap_name']}) is ready for you."
-            )
+            lead = f"{first['name']} ({first['roadmap_name']}) is ready for you."
             if len(fresh) > 1:
                 names = " and ".join(topic["name"] for topic in fresh)
                 lead = f"Up next: {names}."
@@ -81,8 +72,7 @@ def build_weekly_nudge() -> str | None:
 def _recently_sent(connection, chat_id: str, now: datetime) -> bool:
     cutoff = (now - timedelta(days=NUDGE_REPEAT_WINDOW_DAYS)).isoformat()
     row = connection.execute(
-        "SELECT 1 FROM notifications WHERE chat_id = ? "
-        "AND reminder_id LIKE ? AND created_at > ? LIMIT 1",
+        "SELECT 1 FROM notifications WHERE chat_id = ? AND reminder_id LIKE ? AND created_at > ? LIMIT 1",
         (chat_id, f"{NUDGE_NOTIFICATION_KEY}-%", cutoff),
     ).fetchone()
     return row is not None
@@ -115,7 +105,8 @@ def deliver_weekly_nudge(
             if recently_sent is not None and recently_sent(chat_id, now):
                 continue
             add_notification(
-                chat_id, f"{NUDGE_NOTIFICATION_KEY}-{now.date().isoformat()}",
+                chat_id,
+                f"{NUDGE_NOTIFICATION_KEY}-{now.date().isoformat()}",
                 message,
             )
             sent += 1

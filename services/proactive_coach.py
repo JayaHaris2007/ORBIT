@@ -25,7 +25,7 @@ _ACTIVE_FRONTEND_CHAT_ID: str | None = None
 PROACTIVE_COACH_JOB_ID = "spidey-proactive-coach"
 DEFAULT_COACH_INTERVAL_MINUTES = int(os.environ.get("ORBIT_COACH_INTERVAL_MINUTES", "45").strip() or "45")
 QUIET_HOURS_START = int(os.environ.get("ORBIT_QUIET_HOURS_START", "23").strip() or "23")  # 11:00 PM
-QUIET_HOURS_END = int(os.environ.get("ORBIT_QUIET_HOURS_END", "7").strip() or "7")        # 7:00 AM
+QUIET_HOURS_END = int(os.environ.get("ORBIT_QUIET_HOURS_END", "7").strip() or "7")  # 7:00 AM
 EVENING_WRAPUP_HOUR = int(os.environ.get("ORBIT_EVENING_WRAPUP_HOUR", "20").strip() or "20")  # 8:00 PM
 try:
     FRONTEND_ACTIVE_TTL_SECONDS = max(
@@ -263,7 +263,8 @@ def _pick_fresh_variant(variants: list[str], recent_messages: list[str], seed: i
     recent_lower = [m.lower() for m in recent_messages]
     recent_starts = {" ".join(m.split()[:2]) for m in recent_lower if m.strip()}
     fresh = [
-        v for v in variants
+        v
+        for v in variants
         if v[:24].lower() not in " ".join(recent_lower)
         and " ".join(v.lower().split()[:2]) not in recent_starts
     ]
@@ -309,7 +310,9 @@ def _humanize_checkin_with_llm(
             snippets = "\n".join(f'- "{m[:140]}"' for m in recent_messages[:3])
             avoid_block = f"\nRecent messages you ALREADY sent (use a completely different opening and sentence structure):\n{snippets}"
         if banned_openers:
-            avoid_block += "\nDo NOT start with any of these openings: " + ", ".join(f'"{o}"' for o in banned_openers)
+            avoid_block += "\nDo NOT start with any of these openings: " + ", ".join(
+                f'"{o}"' for o in banned_openers
+            )
 
         mood_hint = (
             "It's late at night — keep it gentle and brief before sleep."
@@ -337,7 +340,8 @@ def _humanize_checkin_with_llm(
             f"{name_line}\n"
             f"Time: {mood_hint}\n"
             f"Style for THIS message: {style_guide}\n"
-            f"Context ({category}):\n" + "\n".join(f"- {f}" for f in facts)
+            f"Context ({category}):\n"
+            + "\n".join(f"- {f}" for f in facts)
             + avoid_block
             + "\nWrite the message now."
         )
@@ -388,7 +392,9 @@ def _humanize_checkin_with_llm(
         if not text or len(text) < 18 or len(text) > 320:
             return None
         # Reject robotic labels or bullet lists if the model slipped
-        if re.match(r"^(?:habit push|study push|task check-?in|accountability|reminder)\s*[:—-]", text, re.IGNORECASE):
+        if re.match(
+            r"^(?:habit push|study push|task check-?in|accountability|reminder)\s*[:—-]", text, re.IGNORECASE
+        ):
             return None
         if "\n- " in text or "\n* " in text:
             return None
@@ -424,7 +430,8 @@ def build_proactive_checkin(
     now_local = (now or datetime.now(a.LOCAL_TIMEZONE)).astimezone(a.LOCAL_TIMEZONE)
     hour = now_local.hour
     time_of_day = (
-        "morning" if 5 <= hour < 12
+        "morning"
+        if 5 <= hour < 12
         else ("afternoon" if 12 <= hour < 17 else ("evening" if 17 <= hour < 22 else "late night"))
     )
 
@@ -485,7 +492,11 @@ def build_proactive_checkin(
         priority = top_task.get("priority", "medium")
         due_at = top_task.get("due_at")
         extra_count = len(pending_tasks) - 1
-        extra_note = f" (along with {extra_count} other open task{'s' if extra_count != 1 else ''})" if extra_count > 0 else ""
+        extra_note = (
+            f" (along with {extra_count} other open task{'s' if extra_count != 1 else ''})"
+            if extra_count > 0
+            else ""
+        )
         required_terms = [top_task["title"]]
         if due_at:
             due_str = a._format_due_date(due_at)
@@ -520,9 +531,7 @@ def build_proactive_checkin(
         target_title = top_habit["name"]
         other_count = len(pending_habits) - 1
         other_note = (
-            f" (plus {other_count} other habit{'s' if other_count != 1 else ''})"
-            if other_count > 0
-            else ""
+            f" (plus {other_count} other habit{'s' if other_count != 1 else ''})" if other_count > 0 else ""
         )
         required_terms = [top_habit["name"]]
         facts.append(f"Unchecked daily habit today: {top_habit['name']}{other_note}")
@@ -567,8 +576,7 @@ def build_proactive_checkin(
         recent_blob = " ".join(recent_msgs).lower()
         # Do not nag repeatedly about the exact same code-completion suggestion already asked recently
         pending_code_sugg = [
-            s for s in raw_pending_sugg
-            if str(s.get("topic_name") or "").lower() not in recent_blob
+            s for s in raw_pending_sugg if str(s.get("topic_name") or "").lower() not in recent_blob
         ]
         recent_files = (rm_insight or {}).get("recent_files") or []
 
@@ -801,7 +809,9 @@ def deliver_proactive_checkin(
                     "chat_id": target_chat,
                     "discord_delivered": 0,
                 }
-            checkin = build_proactive_checkin(eligible_discord[0], preferred_category=preferred_category, now=now)
+            checkin = build_proactive_checkin(
+                eligible_discord[0], preferred_category=preferred_category, now=now
+            )
             if checkin is None:
                 return {
                     "nudge": False,
@@ -846,7 +856,9 @@ def deliver_proactive_checkin(
                     d_cid = d_chat["id"]
                     if d_cid == target_chat:
                         continue
-                    if not force and a.memory_store.has_recent_coach_notification(d_cid, minutes=cooldown_minutes):
+                    if not force and a.memory_store.has_recent_coach_notification(
+                        d_cid, minutes=cooldown_minutes
+                    ):
                         continue
                     a.memory_store.add_notification(
                         d_cid, f"task-coach-{checkin['category']}-discord-{uuid.uuid4()}", checkin["message"]
@@ -916,7 +928,11 @@ def run_scheduled_proactive_checkins(provider: str = "local", now: datetime | No
             return sent
 
         active_cid = get_active_frontend_chat_id()
-        if active_cid and a.memory_store.chat_exists(active_cid) and not a.memory_store.get_external_session(active_cid):
+        if (
+            active_cid
+            and a.memory_store.chat_exists(active_cid)
+            and not a.memory_store.get_external_session(active_cid)
+        ):
             chat_ids = [active_cid]
         else:
             chat_ids = a.memory_store.list_local_chat_ids()

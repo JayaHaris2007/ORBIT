@@ -29,10 +29,12 @@ import numpy
 
 try:
     from rapidfuzz import fuzz as _rf_fuzz
+
     if not isinstance(_rf_fuzz.partial_ratio("a", "a"), (int, float)):
         raise ImportError
     fuzz = _rf_fuzz
 except Exception:
+
     class _FallbackFuzz:
         @staticmethod
         def ratio(s1: str, s2: str) -> float:
@@ -76,9 +78,28 @@ LLM_FALLBACK_CONFIDENCE = 0.8
 TOPIC_MATCH_LIMIT = 3
 
 TOKEN_STOPWORDS = {
-    "a", "an", "and", "as", "at", "be", "by", "do", "for", "if",
-    "in", "is", "it", "my", "of", "on", "or", "so", "the", "to",
-    "up", "we",
+    "a",
+    "an",
+    "and",
+    "as",
+    "at",
+    "be",
+    "by",
+    "do",
+    "for",
+    "if",
+    "in",
+    "is",
+    "it",
+    "my",
+    "of",
+    "on",
+    "or",
+    "so",
+    "the",
+    "to",
+    "up",
+    "we",
 }
 
 Embedder = Callable[[str], list[float] | None]
@@ -92,9 +113,7 @@ def _now() -> str:
 
 
 def _task_title(connection: sqlite3.Connection, task_id: int) -> str | None:
-    row = connection.execute(
-        "SELECT title FROM tasks WHERE id = ?", (task_id,)
-    ).fetchone()
+    row = connection.execute("SELECT title FROM tasks WHERE id = ?", (task_id,)).fetchone()
     return row["title"] if row is not None else None
 
 
@@ -102,9 +121,25 @@ RULE_SUBPART_ROADMAP_CONFIDENCE = 0.90
 RULE_SUBPART_CONFIDENCE = 0.82
 
 GENERIC_SUBPART_WORDS = {
-    "basics", "basic", "fundamentals", "fundamental", "introduction", "intro",
-    "overview", "setup", "practice", "review", "project", "projects",
-    "advanced", "modern", "concepts", "core", "syntax", "getting", "started",
+    "basics",
+    "basic",
+    "fundamentals",
+    "fundamental",
+    "introduction",
+    "intro",
+    "overview",
+    "setup",
+    "practice",
+    "review",
+    "project",
+    "projects",
+    "advanced",
+    "modern",
+    "concepts",
+    "core",
+    "syntax",
+    "getting",
+    "started",
 }
 
 _TOKEN_SYNONYMS = {
@@ -154,7 +189,10 @@ def _token_hits(name_token: str, title_token: str) -> bool:
         return True
     # Substring containment only for near-equal lengths, so "java" does not
     # match "javascript" but "tree" still matches "trees".
-    return bool(abs(len(name_token) - len(title_token)) <= RULE_CONTAINMENT_LENGTH_GAP and (name_token in title_token or title_token in name_token))
+    return bool(
+        abs(len(name_token) - len(title_token)) <= RULE_CONTAINMENT_LENGTH_GAP
+        and (name_token in title_token or title_token in name_token)
+    )
 
 
 def _token_matches(title_tokens: list[str], name: str) -> bool:
@@ -172,16 +210,13 @@ def _token_matches(title_tokens: list[str], name: str) -> bool:
 def _roadmap_matches_title(title_tokens: list[str], roadmap_name: str) -> bool:
     """Return True if at least one distinctive roadmap token appears in the task title."""
     rm_tokens = [
-        tok for tok in _significant_tokens(roadmap_name)
+        tok
+        for tok in _significant_tokens(roadmap_name)
         if tok not in {"with", "for", "and", "roadmap", "learning", "path", "course", "basics", "guide"}
     ]
     if not rm_tokens or not title_tokens:
         return False
-    return any(
-        _token_hits(rm_tok, title_tok)
-        for rm_tok in rm_tokens
-        for title_tok in title_tokens
-    )
+    return any(_token_hits(rm_tok, title_tok) for rm_tok in rm_tokens for title_tok in title_tokens)
 
 
 def _rule_matches(title: str, topics: list[sqlite3.Row]) -> list[tuple[int, float, str]]:
@@ -207,10 +242,7 @@ def _rule_matches(title: str, topics: list[sqlite3.Row]) -> list[tuple[int, floa
             # Fuzzy spelling tolerance, requiring every significant word of the
             # topic to be present in the title.
             ratio = fuzz.partial_ratio(title_lower, name_lower)
-            if (
-                ratio >= RULE_FUZZ_THRESHOLD
-                and _token_matches(title_tokens, name_lower)
-            ):
+            if ratio >= RULE_FUZZ_THRESHOLD and _token_matches(title_tokens, name_lower):
                 exact_matches.append((topic["id"], RULE_FUZZ_CONFIDENCE, "rule"))
                 matched_ids.add(topic["id"])
                 matched_exact = True
@@ -274,9 +306,7 @@ def _topic_embedding(
     if vector is None:
         return None
     blob = numpy.asarray(vector, dtype=numpy.float32).tobytes()
-    connection.execute(
-        "UPDATE topics SET embedding = ? WHERE id = ?", (blob, topic["id"])
-    )
+    connection.execute("UPDATE topics SET embedding = ? WHERE id = ?", (blob, topic["id"]))
     return vector
 
 
@@ -395,22 +425,16 @@ def suggest_links_for_task(
             if topic_id in seen_topics:
                 continue
             seen_topics.add(topic_id)
-            link_id = _insert_suggested_link(
-                connection, task_id, topic_id, confidence, source
-            )
+            link_id = _insert_suggested_link(connection, task_id, topic_id, confidence, source)
             if link_id is not None:
                 created.append(link_id)
         return created
 
 
-def suggest_links_for_all_open_tasks(
-    embed: Embedder | None = None, llm: LlmMatcher | None = None
-) -> int:
+def suggest_links_for_all_open_tasks(embed: Embedder | None = None, llm: LlmMatcher | None = None) -> int:
     """Suggest links for every open task; returns how many links were made."""
     with schema.connect() as connection:
-        rows = connection.execute(
-            "SELECT id FROM tasks WHERE completed = 0"
-        ).fetchall()
+        rows = connection.execute("SELECT id FROM tasks WHERE completed = 0").fetchall()
     created = 0
     for row in rows:
         created += len(suggest_links_for_task(row["id"], embed=embed, llm=llm))

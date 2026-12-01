@@ -32,5 +32,3 @@ for phrase in [
         print(f"{phrase!r} -> {app._handle_local_command(phrase, chat)}")
     except Exception as error:
         print(f"{phrase!r} -> ERROR {error}")
-
-

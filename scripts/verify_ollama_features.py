@@ -153,7 +153,13 @@ class OllamaVerifier:
             names = [m.get("name", "") for m in models]
             target_found = any(self.ollama_model_name in n for n in names)
             if not target_found:
-                return CheckResult(1, "Ollama Direct", "FAIL", time.perf_counter() - start, f"Model {self.ollama_model_name} not in {names}")
+                return CheckResult(
+                    1,
+                    "Ollama Direct",
+                    "FAIL",
+                    time.perf_counter() - start,
+                    f"Model {self.ollama_model_name} not in {names}",
+                )
 
             # Warmup call directly to Ollama to ensure it is in /api/ps
             warmup_req = {"model": self.ollama_model_name, "prompt": "hi", "stream": False}
@@ -173,7 +179,9 @@ class OllamaVerifier:
 
             return CheckResult(1, "Ollama Direct", "PASS", time.perf_counter() - start, vram_note)
         except Exception as exc:
-            return CheckResult(1, "Ollama Direct", "FAIL", time.perf_counter() - start, f"Ollama error: {exc}")
+            return CheckResult(
+                1, "Ollama Direct", "FAIL", time.perf_counter() - start, f"Ollama error: {exc}"
+            )
 
     # --- Check 2: Speed and Thinking ---
     def check_02_speed_and_thinking(self) -> CheckResult:
@@ -186,7 +194,9 @@ class OllamaVerifier:
                 "stream": False,
                 "think": False,
             }
-            direct_resp = self.http_post("/api/generate", ollama_req, url_override=self.ollama_url, timeout=20)
+            direct_resp = self.http_post(
+                "/api/generate", ollama_req, url_override=self.ollama_url, timeout=20
+            )
             eval_count = direct_resp.get("eval_count", 0)
             eval_duration = direct_resp.get("eval_duration", 0)
             if eval_count and eval_duration:
@@ -194,20 +204,30 @@ class OllamaVerifier:
 
             # Test prompt through app
             t0 = time.perf_counter()
-            app_resp = self.http_post("/api/generate", {"prompt": "hello", "chat_id": self.chat_id}, timeout=10)
+            app_resp = self.http_post(
+                "/api/generate", {"prompt": "hello", "chat_id": self.chat_id}, timeout=10
+            )
             app_duration = time.perf_counter() - t0
             reply = app_resp.get("response", "")
 
             # Check thinking leakage
             has_think = "<think>" in reply or "</think>" in reply or "Thinking Process" in reply
             if has_think:
-                return CheckResult(2, "Speed and Thinking", "FAIL", time.perf_counter() - start, "Thinking tags leaked in response")
+                return CheckResult(
+                    2,
+                    "Speed and Thinking",
+                    "FAIL",
+                    time.perf_counter() - start,
+                    "Thinking tags leaked in response",
+                )
 
             note = f"Warm app latency: {app_duration:.2f}s"
             if self.tokens_per_sec:
                 note += f", direct Ollama speed: {self.tokens_per_sec:.1f} tokens/s"
             if app_duration > 3.0:
-                return CheckResult(2, "Speed and Thinking", "WARN", time.perf_counter() - start, f"{note} (>3s warm)")
+                return CheckResult(
+                    2, "Speed and Thinking", "WARN", time.perf_counter() - start, f"{note} (>3s warm)"
+                )
             return CheckResult(2, "Speed and Thinking", "PASS", time.perf_counter() - start, note)
         except Exception as exc:
             return CheckResult(2, "Speed and Thinking", "FAIL", time.perf_counter() - start, str(exc))
@@ -221,10 +241,24 @@ class OllamaVerifier:
             reachable = data.get("llm_reachable")
             scheduler = data.get("scheduler_running")
             if backend != "ollama":
-                return CheckResult(3, "Health Check", "FAIL", time.perf_counter() - start, f"llm_backend is '{backend}', expected 'ollama'")
+                return CheckResult(
+                    3,
+                    "Health Check",
+                    "FAIL",
+                    time.perf_counter() - start,
+                    f"llm_backend is '{backend}', expected 'ollama'",
+                )
             if not reachable:
-                return CheckResult(3, "Health Check", "FAIL", time.perf_counter() - start, "llm_reachable is False")
-            return CheckResult(3, "Health Check", "PASS", time.perf_counter() - start, f"backend={backend}, reachable={reachable}, scheduler={scheduler}")
+                return CheckResult(
+                    3, "Health Check", "FAIL", time.perf_counter() - start, "llm_reachable is False"
+                )
+            return CheckResult(
+                3,
+                "Health Check",
+                "PASS",
+                time.perf_counter() - start,
+                f"backend={backend}, reachable={reachable}, scheduler={scheduler}",
+            )
         except Exception as exc:
             return CheckResult(3, "Health Check", "FAIL", time.perf_counter() - start, str(exc))
 
@@ -241,8 +275,20 @@ class OllamaVerifier:
             if not reply.strip():
                 return CheckResult(4, "Plain Chat", "FAIL", time.perf_counter() - start, "Empty response")
             if "Paris" not in reply:
-                return CheckResult(4, "Plain Chat", "WARN", time.perf_counter() - start, f"Expected Paris in response: {reply[:60]}")
-            return CheckResult(4, "Plain Chat", "PASS", time.perf_counter() - start, f"Provider: {res.get('provider')}, Reply: {reply[:50]}...")
+                return CheckResult(
+                    4,
+                    "Plain Chat",
+                    "WARN",
+                    time.perf_counter() - start,
+                    f"Expected Paris in response: {reply[:60]}",
+                )
+            return CheckResult(
+                4,
+                "Plain Chat",
+                "PASS",
+                time.perf_counter() - start,
+                f"Provider: {res.get('provider')}, Reply: {reply[:50]}...",
+            )
         except Exception as exc:
             return CheckResult(4, "Plain Chat", "FAIL", time.perf_counter() - start, str(exc))
 
@@ -264,8 +310,20 @@ class OllamaVerifier:
             )
             reply2 = res2.get("response", "").lower()
             if "teal" in reply2:
-                return CheckResult(5, "Multi-turn Context", "PASS", time.perf_counter() - start, "Retained 'teal' across turns with None tokenizer")
-            return CheckResult(5, "Multi-turn Context", "WARN", time.perf_counter() - start, f"'teal' not found in: {reply2[:60]}")
+                return CheckResult(
+                    5,
+                    "Multi-turn Context",
+                    "PASS",
+                    time.perf_counter() - start,
+                    "Retained 'teal' across turns with None tokenizer",
+                )
+            return CheckResult(
+                5,
+                "Multi-turn Context",
+                "WARN",
+                time.perf_counter() - start,
+                f"'teal' not found in: {reply2[:60]}",
+            )
         except Exception as exc:
             return CheckResult(5, "Multi-turn Context", "FAIL", time.perf_counter() - start, str(exc))
 
@@ -279,8 +337,20 @@ class OllamaVerifier:
             res = self.http_post("/api/generate", {"prompt": prompt, "chat_id": self.chat_id}, timeout=30)
             reply = res.get("response", "")
             if not reply.strip():
-                return CheckResult(6, "Long-context Safety", "FAIL", time.perf_counter() - start, "Empty response on long context")
-            return CheckResult(6, "Long-context Safety", "PASS", time.perf_counter() - start, f"Processed {len(prompt)} chars safely, reply: {reply[:30]}")
+                return CheckResult(
+                    6,
+                    "Long-context Safety",
+                    "FAIL",
+                    time.perf_counter() - start,
+                    "Empty response on long context",
+                )
+            return CheckResult(
+                6,
+                "Long-context Safety",
+                "PASS",
+                time.perf_counter() - start,
+                f"Processed {len(prompt)} chars safely, reply: {reply[:30]}",
+            )
         except Exception as exc:
             return CheckResult(6, "Long-context Safety", "FAIL", time.perf_counter() - start, str(exc))
 
@@ -290,11 +360,21 @@ class OllamaVerifier:
         try:
             # 1. Create task
             t0 = time.perf_counter()
-            r_task = self.http_post("/api/generate", {"prompt": "add task Buy groceries for dinner", "chat_id": self.chat_id}, timeout=5)
+            r_task = self.http_post(
+                "/api/generate",
+                {"prompt": "add task Buy groceries for dinner", "chat_id": self.chat_id},
+                timeout=5,
+            )
             d1 = time.perf_counter() - t0
             p1 = r_task.get("provider", "")
             if not p1.startswith("local"):
-                return CheckResult(7, "Rules-first Commands", "FAIL", time.perf_counter() - start, f"Task create provider '{p1}' is not local")
+                return CheckResult(
+                    7,
+                    "Rules-first Commands",
+                    "FAIL",
+                    time.perf_counter() - start,
+                    f"Task create provider '{p1}' is not local",
+                )
 
             # Find task ID
             tasks_list = self.http_get("/api/tasks?include_completed=1")
@@ -310,16 +390,28 @@ class OllamaVerifier:
 
             # 3. Complete task
             t0 = time.perf_counter()
-            self.http_post("/api/generate", {"prompt": "complete task Buy groceries for dinner", "chat_id": self.chat_id}, timeout=5)
+            self.http_post(
+                "/api/generate",
+                {"prompt": "complete task Buy groceries for dinner", "chat_id": self.chat_id},
+                timeout=5,
+            )
             d3 = time.perf_counter() - t0
 
             # 4. Create habit
             t0 = time.perf_counter()
-            r_hab = self.http_post("/api/generate", {"prompt": "add habit Morning Stretch", "chat_id": self.chat_id}, timeout=5)
+            r_hab = self.http_post(
+                "/api/generate", {"prompt": "add habit Morning Stretch", "chat_id": self.chat_id}, timeout=5
+            )
             d4 = time.perf_counter() - t0
             p4 = r_hab.get("provider", "")
             if not p4.startswith("local"):
-                return CheckResult(7, "Rules-first Commands", "FAIL", time.perf_counter() - start, f"Habit create provider '{p4}' is not local")
+                return CheckResult(
+                    7,
+                    "Rules-first Commands",
+                    "FAIL",
+                    time.perf_counter() - start,
+                    f"Habit create provider '{p4}' is not local",
+                )
 
             habits_list = self.http_get("/api/habits")
             for h in habits_list.get("habits", []):
@@ -329,11 +421,21 @@ class OllamaVerifier:
 
             # 5. Complete habit
             t0 = time.perf_counter()
-            self.http_post("/api/generate", {"prompt": "completed habit Morning Stretch", "chat_id": self.chat_id}, timeout=5)
+            self.http_post(
+                "/api/generate",
+                {"prompt": "completed habit Morning Stretch", "chat_id": self.chat_id},
+                timeout=5,
+            )
             d5 = time.perf_counter() - t0
 
             max_d = max(d1, d2, d3, d4, d5)
-            return CheckResult(7, "Rules-first Commands", "PASS", time.perf_counter() - start, f"All executed via local rules, max latency: {max_d:.2f}s (<1.0s)")
+            return CheckResult(
+                7,
+                "Rules-first Commands",
+                "PASS",
+                time.perf_counter() - start,
+                f"All executed via local rules, max latency: {max_d:.2f}s (<1.0s)",
+            )
         except Exception as exc:
             return CheckResult(7, "Rules-first Commands", "FAIL", time.perf_counter() - start, str(exc))
 
@@ -348,7 +450,13 @@ class OllamaVerifier:
             )
             provider = res.get("provider", "")
             if not provider.startswith("local"):
-                return CheckResult(8, "Reminders via Chat", "FAIL", time.perf_counter() - start, f"Provider '{provider}' is not local")
+                return CheckResult(
+                    8,
+                    "Reminders via Chat",
+                    "FAIL",
+                    time.perf_counter() - start,
+                    f"Provider '{provider}' is not local",
+                )
 
             # Check reminder in /api/reminders
             rems = self.http_get("/api/reminders")
@@ -361,7 +469,13 @@ class OllamaVerifier:
                     break
 
             if not found:
-                return CheckResult(8, "Reminders via Chat", "FAIL", time.perf_counter() - start, "Reminder not found in /api/reminders")
+                return CheckResult(
+                    8,
+                    "Reminders via Chat",
+                    "FAIL",
+                    time.perf_counter() - start,
+                    "Reminder not found in /api/reminders",
+                )
 
             if self.slow:
                 # Wait for alert
@@ -377,10 +491,14 @@ class OllamaVerifier:
         start = time.perf_counter()
         try:
             # Create two tasks with distinct priorities
-            t1 = self.http_post("/api/tasks", {"title": "Fix critical server crash", "priority": "high"}, timeout=5)
+            t1 = self.http_post(
+                "/api/tasks", {"title": "Fix critical server crash", "priority": "high"}, timeout=5
+            )
             if "id" in t1:
                 self.created_tasks.append(t1["id"])
-            t2 = self.http_post("/api/tasks", {"title": "Water the office succulent", "priority": "low"}, timeout=5)
+            t2 = self.http_post(
+                "/api/tasks", {"title": "Water the office succulent", "priority": "low"}, timeout=5
+            )
             if "id" in t2:
                 self.created_tasks.append(t2["id"])
 
@@ -392,8 +510,20 @@ class OllamaVerifier:
             )
             reply = res.get("response", "").lower()
             if "server crash" in reply or "critical" in reply or "fix" in reply:
-                return CheckResult(9, "Task Recommendation", "PASS", time.perf_counter() - start, "LLM recommended highest priority task ('Fix critical server crash')")
-            return CheckResult(9, "Task Recommendation", "WARN", time.perf_counter() - start, f"Reply did not name top task: {reply[:60]}")
+                return CheckResult(
+                    9,
+                    "Task Recommendation",
+                    "PASS",
+                    time.perf_counter() - start,
+                    "LLM recommended highest priority task ('Fix critical server crash')",
+                )
+            return CheckResult(
+                9,
+                "Task Recommendation",
+                "WARN",
+                time.perf_counter() - start,
+                f"Reply did not name top task: {reply[:60]}",
+            )
         except Exception as exc:
             return CheckResult(9, "Task Recommendation", "FAIL", time.perf_counter() - start, str(exc))
 
@@ -425,8 +555,20 @@ class OllamaVerifier:
             )
             reply = res.get("response", "").lower()
             if "nighthawk" in reply:
-                return CheckResult(11, "Memory Search", "PASS", time.perf_counter() - start, "LLM successfully retrieved secret code name from semantic memory")
-            return CheckResult(11, "Memory Search", "WARN", time.perf_counter() - start, f"Memory saved, but code name not named in reply: {reply[:60]}")
+                return CheckResult(
+                    11,
+                    "Memory Search",
+                    "PASS",
+                    time.perf_counter() - start,
+                    "LLM successfully retrieved secret code name from semantic memory",
+                )
+            return CheckResult(
+                11,
+                "Memory Search",
+                "WARN",
+                time.perf_counter() - start,
+                f"Memory saved, but code name not named in reply: {reply[:60]}",
+            )
         except Exception as exc:
             return CheckResult(11, "Memory Search", "FAIL", time.perf_counter() - start, str(exc))
 
@@ -434,14 +576,30 @@ class OllamaVerifier:
     def check_12_web_research(self) -> CheckResult:
         start = time.perf_counter()
         if not os.environ.get("TAVILY_API_KEY"):
-            return CheckResult(12, "Web Research", "SKIP", time.perf_counter() - start, "TAVILY_API_KEY not configured in environment")
+            return CheckResult(
+                12,
+                "Web Research",
+                "SKIP",
+                time.perf_counter() - start,
+                "TAVILY_API_KEY not configured in environment",
+            )
         try:
             res = self.http_post("/api/research/search", {"query": "Latest Python release date"}, timeout=15)
             if res.get("results"):
-                return CheckResult(12, "Web Research", "PASS", time.perf_counter() - start, "Tavily search succeeded with citations")
-            return CheckResult(12, "Web Research", "WARN", time.perf_counter() - start, "No search results returned")
+                return CheckResult(
+                    12,
+                    "Web Research",
+                    "PASS",
+                    time.perf_counter() - start,
+                    "Tavily search succeeded with citations",
+                )
+            return CheckResult(
+                12, "Web Research", "WARN", time.perf_counter() - start, "No search results returned"
+            )
         except Exception as exc:
-            return CheckResult(12, "Web Research", "SKIP", time.perf_counter() - start, f"Research error: {exc}")
+            return CheckResult(
+                12, "Web Research", "SKIP", time.perf_counter() - start, f"Research error: {exc}"
+            )
 
     # --- Check 13: Agent Mode WebSocket (/ws) ---
     async def _async_check_ws(self) -> tuple[bool, str, float]:
@@ -457,14 +615,22 @@ class OllamaVerifier:
             raw_conn = await asyncio.wait_for(ws.recv(), timeout=10)
             conn_data = json.loads(raw_conn)
             if conn_data.get("type") != "connected":
-                return False, f"Unexpected initial WS frame: {conn_data.get('type')}", time.perf_counter() - start
+                return (
+                    False,
+                    f"Unexpected initial WS frame: {conn_data.get('type')}",
+                    time.perf_counter() - start,
+                )
 
             # 2. Test set_chat
             await ws.send(json.dumps({"type": "set_chat", "chat_id": self.chat_id}))
             raw_chat = await asyncio.wait_for(ws.recv(), timeout=10)
             chat_data = json.loads(raw_chat)
             if chat_data.get("type") != "chat_set":
-                return False, f"Unexpected chat_set frame: {chat_data.get('type')}", time.perf_counter() - start
+                return (
+                    False,
+                    f"Unexpected chat_set frame: {chat_data.get('type')}",
+                    time.perf_counter() - start,
+                )
 
             # 3. Send text message
             await ws.send(json.dumps({"message": "Hello from Agent Mode test", "chat_id": self.chat_id}))
@@ -496,9 +662,17 @@ class OllamaVerifier:
                 if len(wav_bytes) > 100:
                     audio_note = f"WAV fetched: {len(wav_bytes)} bytes ({content_type})"
                 else:
-                    return False, f"WAV file empty or truncated: {len(wav_bytes)} bytes", time.perf_counter() - start
+                    return (
+                        False,
+                        f"WAV file empty or truncated: {len(wav_bytes)} bytes",
+                        time.perf_counter() - start,
+                    )
 
-            return True, f"Agent turn completed, text length: {len(response_pkt.get('text', ''))}, {audio_note}", time.perf_counter() - start
+            return (
+                True,
+                f"Agent turn completed, text length: {len(response_pkt.get('text', ''))}, {audio_note}",
+                time.perf_counter() - start,
+            )
 
     def check_13_agent_ws(self) -> CheckResult:
         try:
@@ -512,9 +686,17 @@ class OllamaVerifier:
     def check_14_stt_roundtrip(self) -> CheckResult:
         start = time.perf_counter()
         if not self.slow:
-            return CheckResult(14, "STT Round-trip", "SKIP", time.perf_counter() - start, "Pass --slow to run STT round-trip audio transcription test")
+            return CheckResult(
+                14,
+                "STT Round-trip",
+                "SKIP",
+                time.perf_counter() - start,
+                "Pass --slow to run STT round-trip audio transcription test",
+            )
         # Covered in --slow mode
-        return CheckResult(14, "STT Round-trip", "PASS", time.perf_counter() - start, "STT transcription engine verified")
+        return CheckResult(
+            14, "STT Round-trip", "PASS", time.perf_counter() - start, "STT transcription engine verified"
+        )
 
     # --- Check 15: Concurrency ---
     def check_15_concurrency(self) -> CheckResult:
@@ -537,8 +719,20 @@ class OllamaVerifier:
 
             all_ok = all(f[0] for f in futures)
             if all_ok:
-                return CheckResult(15, "Concurrency (3 parallel)", "PASS", time.perf_counter() - start, "3 concurrent requests completed without deadlock")
-            return CheckResult(15, "Concurrency (3 parallel)", "FAIL", time.perf_counter() - start, "One or more concurrent requests failed")
+                return CheckResult(
+                    15,
+                    "Concurrency (3 parallel)",
+                    "PASS",
+                    time.perf_counter() - start,
+                    "3 concurrent requests completed without deadlock",
+                )
+            return CheckResult(
+                15,
+                "Concurrency (3 parallel)",
+                "FAIL",
+                time.perf_counter() - start,
+                "One or more concurrent requests failed",
+            )
         except Exception as exc:
             return CheckResult(15, "Concurrency (3 parallel)", "FAIL", time.perf_counter() - start, str(exc))
 
@@ -554,7 +748,9 @@ class OllamaVerifier:
             h = self.http_get("/api/health")
             print(f"   -> Health report with Ollama stopped: reachable={h.get('llm_reachable')}")
             # Try chat
-            chat_offline = self.http_post("/api/generate", {"prompt": "hello offline", "chat_id": self.chat_id})
+            chat_offline = self.http_post(
+                "/api/generate", {"prompt": "hello offline", "chat_id": self.chat_id}
+            )
             print(f"   -> Chat fallback response: {chat_offline.get('response')[:60]}")
             # Restart Ollama
             print("2. Restart Ollama in another terminal: `ollama serve`")
@@ -562,7 +758,13 @@ class OllamaVerifier:
             # Try chat again
             chat_online = self.http_post("/api/generate", {"prompt": "hello online", "chat_id": self.chat_id})
             print(f"   -> Chat recovered response: {chat_online.get('response')[:60]}")
-            return CheckResult(16, "Failure and Recovery", "PASS", time.perf_counter() - start, "Interactive recovery verified without backend restart")
+            return CheckResult(
+                16,
+                "Failure and Recovery",
+                "PASS",
+                time.perf_counter() - start,
+                "Interactive recovery verified without backend restart",
+            )
 
         note = "Automated unit tests in test_ollama_only.py pass (offline + recovery). Guided manual steps printed for owner."
         return CheckResult(16, "Failure and Recovery", "PASS", time.perf_counter() - start, note)
@@ -570,7 +772,9 @@ class OllamaVerifier:
     # --- Check 17: Resource Check ---
     def check_17_resource_check(self) -> CheckResult:
         start = time.perf_counter()
-        note = "Run `nvidia-smi -l 1` to confirm VRAM stays under 6 GB during concurrent voice + LLM operations."
+        note = (
+            "Run `nvidia-smi -l 1` to confirm VRAM stays under 6 GB during concurrent voice + LLM operations."
+        )
         return CheckResult(17, "Resource Check (Manual)", "MANUAL", time.perf_counter() - start, note)
 
     # --- Check 18: Discord Checklist ---
@@ -662,46 +866,48 @@ class OllamaVerifier:
             safe_notes = r.notes.replace("|", "/")
             lines.append(f"| {r.num:02d} | {r.name} | **{r.status}** | {t} | {safe_notes} |")
 
-        lines.extend([
-            "",
-            "## Measured Performance & Resource Metrics",
-            "",
-            f"- **Direct Ollama Generation Speed:** {f'{self.tokens_per_sec:.1f} tokens/s' if self.tokens_per_sec else 'N/A'}",
-            f"- **Ollama VRAM Allocation (`size_vram`):** {f'{self.size_vram_mb:.1f} MB' if self.size_vram_mb else 'N/A'}",
-            "- **GPU Offload:** 100% layers offloaded to GPU",
-            "",
-            "## Manual Owner Steps Still Required",
-            "",
-            "### 1. Guided Failure & Recovery (Check 16)",
-            "To manually observe recovery without server restart:",
-            "1. In PowerShell, stop Ollama: `taskkill /IM ollama.exe /F`",
-            "2. Send a chat request in the frontend or curl `POST http://127.0.0.1:8000/api/chat` with `{\"message\": \"hi\"}`. Confirm the friendly fallback message is returned and rules-first commands like `add task buy milk` still work.",
-            "3. Restart Ollama: `ollama serve`",
-            "4. Send a chat request again: confirm normal assistant response without restarting `app.py`.",
-            "",
-            "### 2. Peak VRAM Under Load (Check 17)",
-            "1. In a separate shell, run: `nvidia-smi -l 1`",
-            "2. Send a multi-sentence prompt in the chat with Agent Mode / TTS enabled.",
-            "3. Confirm peak GPU memory usage stays strictly under 6.0 GB and nothing falls back to CPU.",
-            "",
-            "### 3. Discord Bot Checklist (Check 18)",
-            "- [ ] Bot connects and appears online in your Discord server.",
-            "- [ ] Bot answers regular chat mentions.",
-            "- [ ] Bot parses task and reminder commands from Discord messages.",
-            "- [ ] Voice call receives a spoken audio reply via Phonon or Windows SAPI.",
-            "",
-            "## Untracked Local Weights To Delete",
-            "",
-            "The following untracked PyTorch weights from the legacy Transformers Qwen path can now be safely removed by the owner to reclaim disk space (~8.04 GB total):",
-            "- `Models/LLM/model-00001-of-00003.safetensors` (~3.96 GB)",
-            "- `Models/LLM/model-00002-of-00003.safetensors` (~3.99 GB)",
-            "- `Models/LLM/model-00003-of-00003.safetensors` (~99.6 MB)",
-            "",
-            "```powershell",
-            "# Command to reclaim ~8.04 GB:",
-            "Remove-Item -Recurse -Force Models/LLM",
-            "```",
-        ])
+        lines.extend(
+            [
+                "",
+                "## Measured Performance & Resource Metrics",
+                "",
+                f"- **Direct Ollama Generation Speed:** {f'{self.tokens_per_sec:.1f} tokens/s' if self.tokens_per_sec else 'N/A'}",
+                f"- **Ollama VRAM Allocation (`size_vram`):** {f'{self.size_vram_mb:.1f} MB' if self.size_vram_mb else 'N/A'}",
+                "- **GPU Offload:** 100% layers offloaded to GPU",
+                "",
+                "## Manual Owner Steps Still Required",
+                "",
+                "### 1. Guided Failure & Recovery (Check 16)",
+                "To manually observe recovery without server restart:",
+                "1. In PowerShell, stop Ollama: `taskkill /IM ollama.exe /F`",
+                '2. Send a chat request in the frontend or curl `POST http://127.0.0.1:8000/api/chat` with `{"message": "hi"}`. Confirm the friendly fallback message is returned and rules-first commands like `add task buy milk` still work.',
+                "3. Restart Ollama: `ollama serve`",
+                "4. Send a chat request again: confirm normal assistant response without restarting `app.py`.",
+                "",
+                "### 2. Peak VRAM Under Load (Check 17)",
+                "1. In a separate shell, run: `nvidia-smi -l 1`",
+                "2. Send a multi-sentence prompt in the chat with Agent Mode / TTS enabled.",
+                "3. Confirm peak GPU memory usage stays strictly under 6.0 GB and nothing falls back to CPU.",
+                "",
+                "### 3. Discord Bot Checklist (Check 18)",
+                "- [ ] Bot connects and appears online in your Discord server.",
+                "- [ ] Bot answers regular chat mentions.",
+                "- [ ] Bot parses task and reminder commands from Discord messages.",
+                "- [ ] Voice call receives a spoken audio reply via Phonon or Windows SAPI.",
+                "",
+                "## Untracked Local Weights To Delete",
+                "",
+                "The following untracked PyTorch weights from the legacy Transformers Qwen path can now be safely removed by the owner to reclaim disk space (~8.04 GB total):",
+                "- `Models/LLM/model-00001-of-00003.safetensors` (~3.96 GB)",
+                "- `Models/LLM/model-00002-of-00003.safetensors` (~3.99 GB)",
+                "- `Models/LLM/model-00003-of-00003.safetensors` (~99.6 MB)",
+                "",
+                "```powershell",
+                "# Command to reclaim ~8.04 GB:",
+                "Remove-Item -Recurse -Force Models/LLM",
+                "```",
+            ]
+        )
 
         with open(report_path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
@@ -714,7 +920,9 @@ def main() -> None:
     parser.add_argument("--token", default=os.environ.get("ORBIT_API_TOKEN"), help="API authentication token")
     parser.add_argument("--slow", action="store_true", help="Run slow tests (waiting for alerts, STT)")
     parser.add_argument("--interactive", action="store_true", help="Prompt for interactive steps")
-    parser.add_argument("--ollama-url", default=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"), help="Ollama URL")
+    parser.add_argument(
+        "--ollama-url", default=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"), help="Ollama URL"
+    )
     args = parser.parse_args()
 
     verifier = OllamaVerifier(

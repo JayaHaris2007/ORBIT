@@ -23,9 +23,7 @@ def learning_db(tmp_path, monkeypatch):
 
 
 def _set_status(db_file, name, status, *, days_ago=0):
-    updated = (
-        datetime.now(UTC) - timedelta(days=days_ago)
-    ).isoformat()
+    updated = (datetime.now(UTC) - timedelta(days=days_ago)).isoformat()
     with sqlite3.connect(db_file) as connection:
         connection.execute(
             "UPDATE topics SET status = ?, updated_at = ? WHERE name = ?",
@@ -83,27 +81,24 @@ def _has_recent(store, chat_id, now):
 def test_deliver_sends_one_nudge_per_local_chat(learning_db, temp_db):
     chat_id = temp_db.create_chat(title="local conversation")["id"]
     sent = nudges.deliver_weekly_nudge(
-        [chat_id], temp_db.add_notification,
+        [chat_id],
+        temp_db.add_notification,
         recently_sent=lambda chat, now: _has_recent(temp_db, chat, now),
     )
     assert sent == 1
     notifications = temp_db.list_notifications(chat_id)
     assert len(notifications) == 1
-    assert notifications[0]["reminder_id"].startswith(
-        nudges.NUDGE_NOTIFICATION_KEY
-    )
+    assert notifications[0]["reminder_id"].startswith(nudges.NUDGE_NOTIFICATION_KEY)
 
 
 def test_deliver_does_not_repeat_within_the_week(learning_db, temp_db):
     chat_id = temp_db.create_chat(title="local conversation")["id"]
+
     def recent(chat, now):
         return _has_recent(temp_db, chat, now)
-    assert nudges.deliver_weekly_nudge(
-        [chat_id], temp_db.add_notification, recently_sent=recent
-    ) == 1
-    assert nudges.deliver_weekly_nudge(
-        [chat_id], temp_db.add_notification, recently_sent=recent
-    ) == 0
+
+    assert nudges.deliver_weekly_nudge([chat_id], temp_db.add_notification, recently_sent=recent) == 1
+    assert nudges.deliver_weekly_nudge([chat_id], temp_db.add_notification, recently_sent=recent) == 0
 
 
 def test_app_schedules_weekly_nudge(learning_db):
@@ -111,7 +106,10 @@ def test_app_schedules_weekly_nudge(learning_db):
     app.reminder_scheduler.add_job.assert_called()
     (_, trigger), kwargs = app.reminder_scheduler.add_job.call_args
     assert kwargs["id"] == app.WEEKLY_LEARNING_NUDGE_JOB
-    assert getattr(trigger.timezone, "zone", getattr(trigger.timezone, "key", str(trigger.timezone))) == "Asia/Kolkata"
+    assert (
+        getattr(trigger.timezone, "zone", getattr(trigger.timezone, "key", str(trigger.timezone)))
+        == "Asia/Kolkata"
+    )
 
 
 def test_weekly_job_skips_when_learning_not_initialized(monkeypatch):

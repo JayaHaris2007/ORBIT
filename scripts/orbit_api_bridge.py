@@ -86,27 +86,53 @@ def _install_stubs_if_needed() -> None:
             sys.modules[mod_name] = _StubModule(mod_name)
 
     if isinstance(sys.modules.get("pydantic"), _StubModule):
+
         class _BaseModelStub:
             def __init__(self, **kwargs):
                 for k, v in kwargs.items():
                     setattr(self, k, v)
+
         sys.modules["pydantic"].BaseModel = _BaseModelStub
         sys.modules["pydantic"].Field = lambda *a, **k: None
 
     if isinstance(sys.modules.get("fastapi"), _StubModule):
+
         class _FastAPIStub:
-            def __init__(self, *a, **k): pass
-            def add_middleware(self, *a, **k): pass
-            def include_router(self, *a, **k): pass
-            def mount(self, *a, **k): pass
-            def get(self, *a, **k): return lambda f: f
-            def post(self, *a, **k): return lambda f: f
-            def put(self, *a, **k): return lambda f: f
-            def patch(self, *a, **k): return lambda f: f
-            def delete(self, *a, **k): return lambda f: f
-            def websocket(self, *a, **k): return lambda f: f
-            def exception_handler(self, *a, **k): return lambda f: f
-            def middleware(self, *a, **k): return lambda f: f
+            def __init__(self, *a, **k):
+                pass
+
+            def add_middleware(self, *a, **k):
+                pass
+
+            def include_router(self, *a, **k):
+                pass
+
+            def mount(self, *a, **k):
+                pass
+
+            def get(self, *a, **k):
+                return lambda f: f
+
+            def post(self, *a, **k):
+                return lambda f: f
+
+            def put(self, *a, **k):
+                return lambda f: f
+
+            def patch(self, *a, **k):
+                return lambda f: f
+
+            def delete(self, *a, **k):
+                return lambda f: f
+
+            def websocket(self, *a, **k):
+                return lambda f: f
+
+            def exception_handler(self, *a, **k):
+                return lambda f: f
+
+            def middleware(self, *a, **k):
+                return lambda f: f
 
         sys.modules["fastapi"].FastAPI = _FastAPIStub
         sys.modules["fastapi"].APIRouter = _FastAPIStub

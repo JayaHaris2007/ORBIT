@@ -85,16 +85,18 @@ async def generate_stream(payload: dict[str, Any] = Body(...)):
                     on_stream_done=_on_done,
                     stream_local_tokens=False,
                 )
-                await queue.put({
-                    "type": "done",
-                    "response": outcome.response,
-                    "spoken_response": outcome.spoken_response,
-                    "chat_id": outcome.chat_id,
-                    "messages": a.memory_store.get_messages(outcome.chat_id),
-                    "provider": outcome.provider,
-                    "navigate": outcome.navigate,
-                    "ui_actions": outcome.ui_actions,
-                })
+                await queue.put(
+                    {
+                        "type": "done",
+                        "response": outcome.response,
+                        "spoken_response": outcome.spoken_response,
+                        "chat_id": outcome.chat_id,
+                        "messages": a.memory_store.get_messages(outcome.chat_id),
+                        "provider": outcome.provider,
+                        "navigate": outcome.navigate,
+                        "ui_actions": outcome.ui_actions,
+                    }
+                )
                 await queue.put(None)
 
             task = asyncio.create_task(_run())
@@ -146,12 +148,14 @@ async def websocket_agent_endpoint(websocket: WebSocket):
     ws_gemini_model: str | None = None
     ws_ollama_model: str | None = None
     try:
-        await websocket.send_json({
-            "type": "connected",
-            "reminders": a._live_reminders(),
-            "history": a.memory_store.get_messages(current_chat_id)[-20:],
-            "chat_id": current_chat_id,
-        })
+        await websocket.send_json(
+            {
+                "type": "connected",
+                "reminders": a._live_reminders(),
+                "history": a.memory_store.get_messages(current_chat_id)[-20:],
+                "chat_id": current_chat_id,
+            }
+        )
 
         async def _ws_on_token(text: str) -> None:
             await websocket.send_json({"type": "token", "text": text})
@@ -192,10 +196,12 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                     # Full utterance payload
                     transcript = await asyncio.to_thread(a.transcribe_pcm_bytes, pcm_bytes)
                     if transcript and transcript.strip():
-                        await websocket.send_json({
-                            "type": "transcript",
-                            "text": transcript,
-                        })
+                        await websocket.send_json(
+                            {
+                                "type": "transcript",
+                                "text": transcript,
+                            }
+                        )
                         await _run_and_send_turn(transcript)
                 else:
                     # Streamed 100ms chunk from AudioWorklet
@@ -205,10 +211,12 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                         audio_buffer.clear()
                         transcript = await asyncio.to_thread(a.transcribe_pcm_bytes, data_to_transcribe)
                         if transcript and transcript.strip():
-                            await websocket.send_json({
-                                "type": "transcript",
-                                "text": transcript,
-                            })
+                            await websocket.send_json(
+                                {
+                                    "type": "transcript",
+                                    "text": transcript,
+                                }
+                            )
                             await _run_and_send_turn(transcript)
 
             elif packet.get("text"):
@@ -220,29 +228,39 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                 msg_type = payload.get("type")
                 if "gemini_api_key" in payload:
                     raw_gkey = payload.get("gemini_api_key")
-                    ws_gemini_key = raw_gkey.strip() if isinstance(raw_gkey, str) and raw_gkey.strip() else None
+                    ws_gemini_key = (
+                        raw_gkey.strip() if isinstance(raw_gkey, str) and raw_gkey.strip() else None
+                    )
                 if "gemini_model" in payload:
                     raw_gmodel = payload.get("gemini_model")
-                    ws_gemini_model = raw_gmodel.strip() if isinstance(raw_gmodel, str) and raw_gmodel.strip() else None
+                    ws_gemini_model = (
+                        raw_gmodel.strip() if isinstance(raw_gmodel, str) and raw_gmodel.strip() else None
+                    )
                 if "ollama_model" in payload:
                     raw_omodel = payload.get("ollama_model")
-                    ws_ollama_model = raw_omodel.strip() if isinstance(raw_omodel, str) and raw_omodel.strip() else None
+                    ws_ollama_model = (
+                        raw_omodel.strip() if isinstance(raw_omodel, str) and raw_omodel.strip() else None
+                    )
 
                 if msg_type == "ping":
                     await websocket.send_json({"type": "pong"})
                     continue
                 elif msg_type == "set_ollama_model":
-                    await websocket.send_json({
-                        "type": "ollama_model_set",
-                        "model": ws_ollama_model or a.OLLAMA_MODEL,
-                    })
+                    await websocket.send_json(
+                        {
+                            "type": "ollama_model_set",
+                            "model": ws_ollama_model or a.OLLAMA_MODEL,
+                        }
+                    )
                     continue
                 elif msg_type == "set_gemini_config":
-                    await websocket.send_json({
-                        "type": "gemini_config_set",
-                        "active": bool(ws_gemini_key),
-                        "model": ws_gemini_model or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"),
-                    })
+                    await websocket.send_json(
+                        {
+                            "type": "gemini_config_set",
+                            "active": bool(ws_gemini_key),
+                            "model": ws_gemini_model or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"),
+                        }
+                    )
                     continue
                 elif msg_type == "set_chat":
                     req_cid = payload.get("chat_id")
@@ -250,11 +268,13 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                         current_chat_id = req_cid
                     else:
                         current_chat_id = a.DEFAULT_CHAT_ID
-                    await websocket.send_json({
-                        "type": "chat_set",
-                        "chat_id": current_chat_id,
-                        "history": a.memory_store.get_messages(current_chat_id)[-20:],
-                    })
+                    await websocket.send_json(
+                        {
+                            "type": "chat_set",
+                            "chat_id": current_chat_id,
+                            "history": a.memory_store.get_messages(current_chat_id)[-20:],
+                        }
+                    )
                     continue
                 elif msg_type == "end_audio":
                     if len(audio_buffer) >= 3200:
@@ -262,10 +282,12 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                         audio_buffer.clear()
                         transcript = await asyncio.to_thread(a.transcribe_pcm_bytes, data_to_transcribe)
                         if transcript and transcript.strip():
-                            await websocket.send_json({
-                                "type": "transcript",
-                                "text": transcript,
-                            })
+                            await websocket.send_json(
+                                {
+                                    "type": "transcript",
+                                    "text": transcript,
+                                }
+                            )
                             await _run_and_send_turn(transcript)
                     else:
                         audio_buffer.clear()

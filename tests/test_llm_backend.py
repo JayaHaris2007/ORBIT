@@ -30,12 +30,14 @@ def test_ollama_request_body_structure(monkeypatch, temp_db):
 
     def mock_urlopen(req, timeout=None):
         captured_requests.append((req, req.data))
-        return _make_mock_response({
-            "message": {"role": "assistant", "content": "I am S.P.I.D.E.Y."},
-            "done_reason": "stop",
-            "eval_count": 8,
-            "eval_duration": 120_000_000,
-        })
+        return _make_mock_response(
+            {
+                "message": {"role": "assistant", "content": "I am S.P.I.D.E.Y."},
+                "done_reason": "stop",
+                "eval_count": 8,
+                "eval_duration": 120_000_000,
+            }
+        )
 
     monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen)
 
@@ -70,12 +72,14 @@ def test_ollama_think_tags_stripped(monkeypatch, temp_db):
     )
 
     def mock_urlopen(req, timeout=None):
-        return _make_mock_response({
-            "message": {"role": "assistant", "content": raw_reply},
-            "done_reason": "stop",
-            "eval_count": 15,
-            "eval_duration": 200_000_000,
-        })
+        return _make_mock_response(
+            {
+                "message": {"role": "assistant", "content": raw_reply},
+                "done_reason": "stop",
+                "eval_count": 15,
+                "eval_duration": 200_000_000,
+            }
+        )
 
     monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen)
 
@@ -92,12 +96,14 @@ def test_ollama_done_reason_length_trims_incomplete(monkeypatch, temp_db):
     truncated_reply = "Here is your first instruction. Here is a half finished thought that got cut"
 
     def mock_urlopen(req, timeout=None):
-        return _make_mock_response({
-            "message": {"role": "assistant", "content": truncated_reply},
-            "done_reason": "length",
-            "eval_count": 20,
-            "eval_duration": 300_000_000,
-        })
+        return _make_mock_response(
+            {
+                "message": {"role": "assistant", "content": truncated_reply},
+                "done_reason": "length",
+                "eval_count": 20,
+                "eval_duration": 300_000_000,
+            }
+        )
 
     monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen)
 
@@ -110,13 +116,15 @@ def test_ollama_prompt_truncation_warning(caplog, monkeypatch, temp_db):
     monkeypatch.setattr(app, "_ollama_ready", True)
 
     def mock_urlopen(req, timeout=None):
-        return _make_mock_response({
-            "message": {"role": "assistant", "content": "Understood."},
-            "done_reason": "stop",
-            "prompt_eval_count": app.OLLAMA_NUM_CTX,  # >= 4088
-            "eval_count": 5,
-            "eval_duration": 50_000_000,
-        })
+        return _make_mock_response(
+            {
+                "message": {"role": "assistant", "content": "Understood."},
+                "done_reason": "stop",
+                "prompt_eval_count": app.OLLAMA_NUM_CTX,  # >= 4088
+                "eval_count": 5,
+                "eval_duration": 50_000_000,
+            }
+        )
 
     monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen)
 
@@ -151,12 +159,14 @@ def test_ollama_missing_model_raises_pull_message(monkeypatch):
     monkeypatch.setattr(app, "ensure_model_loaded", _ORIGINAL_ENSURE_MODEL_LOADED)
 
     def mock_urlopen_tags(req, timeout=None):
-        return _make_mock_response({
-            "models": [
-                {"name": "llama3:latest"},
-                {"name": "mistral:7b"},
-            ]
-        })
+        return _make_mock_response(
+            {
+                "models": [
+                    {"name": "llama3:latest"},
+                    {"name": "mistral:7b"},
+                ]
+            }
+        )
 
     monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen_tags)
 
@@ -175,9 +185,7 @@ def test_ollama_model_matches_with_or_without_latest(monkeypatch):
     monkeypatch.setattr(app, "ensure_model_loaded", _ORIGINAL_ENSURE_MODEL_LOADED)
 
     def mock_urlopen_tags(req, timeout=None):
-        return _make_mock_response({
-            "models": [{"name": "qwen3.5:4b:latest"}]
-        })
+        return _make_mock_response({"models": [{"name": "qwen3.5:4b:latest"}]})
 
     monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen_tags)
 
@@ -187,20 +195,23 @@ def test_ollama_model_matches_with_or_without_latest(monkeypatch):
 
 def test_health_includes_llm_backend_and_ps_data(temp_db, monkeypatch):
     """The /api/health endpoint includes llm_backend, llm_reachable, and size_vram from /api/ps."""
+
     def mock_urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else str(req)
         if "/api/tags" in url:
-            return _make_mock_response({
-                "models": [{"name": app.OLLAMA_MODEL}]
-            })
+            return _make_mock_response({"models": [{"name": app.OLLAMA_MODEL}]})
         elif "/api/ps" in url:
-            return _make_mock_response({
-                "models": [{
-                    "name": app.OLLAMA_MODEL,
-                    "size_vram": 2147483648,
-                    "size": 3324173934,
-                }]
-            })
+            return _make_mock_response(
+                {
+                    "models": [
+                        {
+                            "name": app.OLLAMA_MODEL,
+                            "size_vram": 2147483648,
+                            "size": 3324173934,
+                        }
+                    ]
+                }
+            )
         return _make_mock_response({})
 
     monkeypatch.setattr(app, "_ollama_ready", True)
@@ -290,13 +301,15 @@ def test_universal_ollama_model_adapts_when_tools_and_think_unsupported(monkeypa
         if "tools" in body:
             err_fp = io.BytesIO(b'{"error":"registry.ollama.ai/library/gemma3:4b does not support tools"}')
             raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {}, err_fp)
-        return _make_mock_response({
-            "message": {
-                "role": "assistant",
-                "content": "<thought>Internal thought</thought>Hello from Gemma3 without native tools!",
-            },
-            "done_reason": "stop",
-        })
+        return _make_mock_response(
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": "<thought>Internal thought</thought>Hello from Gemma3 without native tools!",
+                },
+                "done_reason": "stop",
+            }
+        )
 
     monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen)
     res = run_agent_loop(
@@ -319,28 +332,39 @@ def test_universal_ollama_model_adapts_when_tools_and_think_unsupported(monkeypa
 
 def test_ollama_models_list_and_hot_swap_select(monkeypatch, temp_db):
     """GET /api/ollama/models lists all chat models and POST /api/ollama/select hot-swaps active model."""
+
     def mock_urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else str(req)
         if "/api/tags" in url:
-            return _make_mock_response({
-                "models": [
-                    {
-                        "name": "qwen3.5:4b",
-                        "size": 2600000000,
-                        "details": {"parameter_size": "4.3B", "quantization_level": "Q4_K_M", "family": "qwen3"},
-                    },
-                    {
-                        "name": "deepseek-r1:8b",
-                        "size": 4900000000,
-                        "details": {"parameter_size": "8.0B", "quantization_level": "Q4_K_M", "family": "llama"},
-                    },
-                    {
-                        "name": "nomic-embed-text:latest",
-                        "size": 274000000,
-                        "details": {"families": ["nomic-bert"]},
-                    },
-                ]
-            })
+            return _make_mock_response(
+                {
+                    "models": [
+                        {
+                            "name": "qwen3.5:4b",
+                            "size": 2600000000,
+                            "details": {
+                                "parameter_size": "4.3B",
+                                "quantization_level": "Q4_K_M",
+                                "family": "qwen3",
+                            },
+                        },
+                        {
+                            "name": "deepseek-r1:8b",
+                            "size": 4900000000,
+                            "details": {
+                                "parameter_size": "8.0B",
+                                "quantization_level": "Q4_K_M",
+                                "family": "llama",
+                            },
+                        },
+                        {
+                            "name": "nomic-embed-text:latest",
+                            "size": 274000000,
+                            "details": {"families": ["nomic-bert"]},
+                        },
+                    ]
+                }
+            )
         if "/api/ps" in url:
             return _make_mock_response({"models": [{"name": "deepseek-r1:8b"}]})
         return _make_mock_response({})

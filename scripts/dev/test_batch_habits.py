@@ -77,6 +77,7 @@ def parse_habit_completion(prompt: str) -> str | None:
 
     return None
 
+
 test_cases = [
     ("mark habits completed", "all habits"),
     ("mark habits as completed", "all habits"),

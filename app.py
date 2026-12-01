@@ -615,7 +615,9 @@ def parse_arguments() -> argparse.Namespace:
         help="Reload the server when Python source files change (development only).",
     )
     parser.add_argument("prompt", nargs="?", help="Prompt to run once. Omit it to start interactive mode.")
-    parser.add_argument("--max-new-tokens", type=int, default=None, help=f"Maximum response tokens (1-{MAX_NEW_TOKENS}).")
+    parser.add_argument(
+        "--max-new-tokens", type=int, default=None, help=f"Maximum response tokens (1-{MAX_NEW_TOKENS})."
+    )
     return parser.parse_args()
 
 
@@ -633,10 +635,18 @@ def main() -> None:
         owner_pid = get_port_owner_pid(args.port) or get_port_owner_pid(SPIDEY_MODEL_GUARD_PORT)
         if owner_pid is not None and owner_pid != os.getpid():
             print(f"\n[FATAL] S.P.I.D.E.Y server or models are already running in process [PID {owner_pid}].")
-            print(f"To stop the previous instance, run: taskkill /PID {owner_pid} /F (or Stop-Process -Id {owner_pid})\n")
+            print(
+                f"To stop the previous instance, run: taskkill /PID {owner_pid} /F (or Stop-Process -Id {owner_pid})\n"
+            )
             return
 
-        uvicorn.run("app:app" if args.reload else app, host=args.host, port=args.port, log_level="info", reload=args.reload)
+        uvicorn.run(
+            "app:app" if args.reload else app,
+            host=args.host,
+            port=args.port,
+            log_level="info",
+            reload=args.reload,
+        )
         return
 
     if args.max_new_tokens is not None and not 1 <= args.max_new_tokens <= MAX_NEW_TOKENS:

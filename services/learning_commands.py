@@ -365,14 +365,51 @@ def _handle_code_suggestion_followup(normalized: str, chat_id: str) -> tuple[str
         "local-learning",
     )
 
+
 _LEARNING_PRONOUNS = {
-    "it", "that", "this", "this one", "that one", "the one",
-    "the topic", "that topic", "this topic", "the lesson", "that lesson",
-    "the roadmap", "that roadmap", "this roadmap",
-    "first", "the first", "first one", "the first one", "first topic", "the first topic", "1st", "the 1st",
-    "second", "the second", "second one", "the second one", "second topic", "the second topic", "2nd", "the 2nd",
-    "third", "the third", "third one", "the third one", "third topic", "the third topic", "3rd", "the 3rd",
-    "both", "both of them", "them", "all", "all of them",
+    "it",
+    "that",
+    "this",
+    "this one",
+    "that one",
+    "the one",
+    "the topic",
+    "that topic",
+    "this topic",
+    "the lesson",
+    "that lesson",
+    "the roadmap",
+    "that roadmap",
+    "this roadmap",
+    "first",
+    "the first",
+    "first one",
+    "the first one",
+    "first topic",
+    "the first topic",
+    "1st",
+    "the 1st",
+    "second",
+    "the second",
+    "second one",
+    "the second one",
+    "second topic",
+    "the second topic",
+    "2nd",
+    "the 2nd",
+    "third",
+    "the third",
+    "third one",
+    "the third one",
+    "third topic",
+    "the third topic",
+    "3rd",
+    "the 3rd",
+    "both",
+    "both of them",
+    "them",
+    "all",
+    "all of them",
 }
 
 
@@ -382,9 +419,7 @@ def _clean_topic_reference(reference: str) -> str:
     Users often tack an instruction onto the confession, e.g. "i had completed
     HTML Fundamentals mark it done". The topic name is everything before that.
     """
-    cleaned = re.sub(
-        r"\s+(?:and\s+)?mark\s+\S.*$", "", reference, flags=re.IGNORECASE
-    ).strip()
+    cleaned = re.sub(r"\s+(?:and\s+)?mark\s+\S.*$", "", reference, flags=re.IGNORECASE).strip()
     cleaned = re.sub(
         r"\s+(?:in|from|under)\s+(?:my\s+|the\s+)?learning(?:\s+tracker|\s+roadmap)?$",
         "",
@@ -401,9 +436,7 @@ def _extract_learning_context(
     if not chat_id or not learning_schema.is_initialized():
         return [], [], False
     messages = _app().memory_store.get_messages(chat_id)
-    assistant_msgs = [
-        m["content"] for m in reversed(messages) if m.get("role") == "assistant"
-    ][:3]
+    assistant_msgs = [m["content"] for m in reversed(messages) if m.get("role") == "assistant"][:3]
     if not assistant_msgs:
         return [], [], False
 
@@ -459,18 +492,14 @@ def _extract_learning_context(
     return [], [], False
 
 
-def _resolve_topic_from_context_or_ref(
-    reference: str, chat_id: str
-) -> list[dict[str, Any]]:
+def _resolve_topic_from_context_or_ref(reference: str, chat_id: str) -> list[dict[str, Any]]:
     """Return 1+ matching topics either from pronoun/ordinal context or by name/fuzzy lookup."""
     cleaned = _clean_topic_reference(reference)
     lowered = re.sub(r"\s+", " ", cleaned.lower()).strip()
     if lowered in _LEARNING_PRONOUNS and chat_id:
         ctx_topics, ctx_roadmaps, _ = _extract_learning_context(chat_id)
         if not ctx_topics and ctx_roadmaps:
-            next_in_rm = learning_progress.next_topics(
-                limit=3, roadmap_id=ctx_roadmaps[0]["id"]
-            )
+            next_in_rm = learning_progress.next_topics(limit=3, roadmap_id=ctx_roadmaps[0]["id"])
             if next_in_rm:
                 found = learning_progress.find_topic(next_in_rm[0]["name"])
                 if found:
@@ -490,9 +519,7 @@ def _resolve_topic_from_context_or_ref(
     return [topic] if topic is not None else []
 
 
-def _resolve_roadmap_from_context_or_ref(
-    reference: str, chat_id: str
-) -> dict[str, Any] | None:
+def _resolve_roadmap_from_context_or_ref(reference: str, chat_id: str) -> dict[str, Any] | None:
     cleaned = reference.strip().strip("\"'`?!.,;:")
     lowered = re.sub(r"\s+", " ", cleaned.lower()).strip()
     if lowered in _LEARNING_PRONOUNS and chat_id:
@@ -517,8 +544,7 @@ def _learning_progress_reply() -> tuple[str, str]:
             "local-learning",
         )
     lines = [
-        f"- **{item['roadmap_name']}**: {item['completed']}/{item['total']} "
-        f"({item['percent']}%)"
+        f"- **{item['roadmap_name']}**: {item['completed']}/{item['total']} ({item['percent']}%)"
         for item in summary["per_roadmap"]
     ]
     return (
@@ -532,9 +558,7 @@ def _learning_progress_reply() -> tuple[str, str]:
     )
 
 
-def _learning_roadmap_progress_reply(
-    reference: str, chat_id: str = ""
-) -> tuple[str, str]:
+def _learning_roadmap_progress_reply(reference: str, chat_id: str = "") -> tuple[str, str]:
     roadmap = _resolve_roadmap_from_context_or_ref(reference, chat_id)
     if roadmap is None:
         return _learning_unknown_roadmap_reply(reference)
@@ -551,9 +575,7 @@ def _learning_roadmap_progress_reply(
     return reply, "local-learning"
 
 
-def _learning_roadmap_topics_reply(
-    reference: str, chat_id: str = ""
-) -> tuple[str, str]:
+def _learning_roadmap_topics_reply(reference: str, chat_id: str = "") -> tuple[str, str]:
     roadmap = _resolve_roadmap_from_context_or_ref(reference, chat_id)
     if roadmap is None:
         return _learning_unknown_roadmap_reply(reference)
@@ -612,8 +634,7 @@ def _learning_status_topics_reply(raw_filter: str) -> tuple[str, str]:
             for item in items[:12]
         ]
         return (
-            f"Here are your **pending** learning topics ({len(items)}):\n"
-            + "\n".join(lines),
+            f"Here are your **pending** learning topics ({len(items)}):\n" + "\n".join(lines),
             "local-learning",
         )
     else:
@@ -624,21 +645,15 @@ def _learning_status_topics_reply(raw_filter: str) -> tuple[str, str]:
     items = learning_progress.list_topics(status=status)
     if not items:
         return (empty_msg, "local-learning")
-    lines = [
-        f"- **{item['name']}** ({item['roadmap_name']})"
-        for item in items
-    ]
+    lines = [f"- **{item['name']}** ({item['roadmap_name']})" for item in items]
     return (
-        f"Here are your learning topics **{label}** ({len(items)}):\n"
-        + "\n".join(lines),
+        f"Here are your learning topics **{label}** ({len(items)}):\n" + "\n".join(lines),
         "local-learning",
     )
 
 
 def _learning_unknown_roadmap_reply(reference: str) -> tuple[str, str]:
-    names = ", ".join(
-        item["name"] for item in learning_progress.roadmap_summaries()
-    )
+    names = ", ".join(item["name"] for item in learning_progress.roadmap_summaries())
     reply = f"I couldn't find a learning roadmap named **{reference}**."
     if names:
         reply += f" Your roadmaps are: {names}."
@@ -656,9 +671,7 @@ def _learning_next_reply(
         roadmap = _resolve_roadmap_from_context_or_ref(roadmap_reference, chat_id)
         if roadmap is None:
             return _learning_unknown_roadmap_reply(roadmap_reference)
-    items = learning_progress.next_topics(
-        limit=3, roadmap_id=roadmap["id"] if roadmap else None
-    )
+    items = learning_progress.next_topics(limit=3, roadmap_id=roadmap["id"] if roadmap else None)
     if not items:
         scope = f" in {roadmap['name']}" if roadmap else ""
         return (
@@ -674,24 +687,17 @@ def _learning_next_reply(
             f"Say 'start learning {first['name']}' when you begin.",
             "local-learning",
         )
-    lines = [
-        f"- **{item['name']}** ({item['roadmap_name']}) — {item['reason']}"
-        for item in items
-    ]
+    lines = [f"- **{item['name']}** ({item['roadmap_name']}) — {item['reason']}" for item in items]
     header = "Here's what's ready to learn"
     if roadmap:
         header += f" in **{roadmap['name']}**"
     return (
-        header + ":\n"
-        + "\n".join(lines)
-        + "\n\nSay 'start learning <topic>' when you begin one.",
+        header + ":\n" + "\n".join(lines) + "\n\nSay 'start learning <topic>' when you begin one.",
         "local-learning",
     )
 
 
-def _learning_start_reply(
-    reference: str, name: str = "", chat_id: str = ""
-) -> tuple[str, str]:
+def _learning_start_reply(reference: str, name: str = "", chat_id: str = "") -> tuple[str, str]:
     topics = _resolve_topic_from_context_or_ref(reference, chat_id)
     if not topics:
         raise ValueError(f"No topic matched '{reference}'.")
@@ -711,21 +717,17 @@ def _learning_start_reply(
     unmet = learning_progress.unavailable_prerequisite_names(topic["id"])
     if unmet:
         return (
-            f"**{topic['name']}** isn't unlocked yet — finish "
-            f"{', '.join(unmet)} first.",
+            f"**{topic['name']}** isn't unlocked yet — finish {', '.join(unmet)} first.",
             "local-learning",
         )
     learning_progress.set_topic_status(topic["id"], "learning")
     return (
-        f"Marked **{topic['name']}** as in progress. I'll keep it at the "
-        f"top of your next-topic list.",
+        f"Marked **{topic['name']}** as in progress. I'll keep it at the top of your next-topic list.",
         "local-learning",
     )
 
 
-def _learning_complete_reply(
-    reference: str, name: str = "", chat_id: str = ""
-) -> tuple[str, str]:
+def _learning_complete_reply(reference: str, name: str = "", chat_id: str = "") -> tuple[str, str]:
     topics = _resolve_topic_from_context_or_ref(reference, chat_id)
     if not topics:
         raise ValueError(f"No topic matched '{reference}'.")
@@ -754,9 +756,7 @@ def _learning_complete_reply(
     )
 
 
-def _learning_hold_reply(
-    reference: str, chat_id: str = ""
-) -> tuple[str, str]:
+def _learning_hold_reply(reference: str, chat_id: str = "") -> tuple[str, str]:
     topics = _resolve_topic_from_context_or_ref(reference, chat_id)
     if not topics:
         raise ValueError(f"No topic matched '{reference}'.")
@@ -769,9 +769,7 @@ def _learning_hold_reply(
     )
 
 
-def _learning_reopen_reply(
-    reference: str, chat_id: str = ""
-) -> tuple[str, str]:
+def _learning_reopen_reply(reference: str, chat_id: str = "") -> tuple[str, str]:
     topics = _resolve_topic_from_context_or_ref(reference, chat_id)
     if not topics:
         raise ValueError(f"No topic matched '{reference}'.")
@@ -864,9 +862,7 @@ def _try_bulk_learning_import(prompt: str, chat_id: str = "") -> tuple[str, str]
     return _format_imported_path_reply(imported)
 
 
-def _learning_command(
-    prompt: str, name: str = "", chat_id: str = ""
-) -> tuple[str, str] | None:
+def _learning_command(prompt: str, name: str = "", chat_id: str = "") -> tuple[str, str] | None:
     """Handle learning tracker commands; requires the schema to be ready."""
     if not learning_schema.is_initialized():
         return None
@@ -1005,10 +1001,7 @@ def _learning_command(
     sync_match = _LEARNING_SYNC_FOLDER_PATTERN.fullmatch(normalized)
     if sync_match:
         rm_ref = (
-            sync_match.group("roadmap")
-            or sync_match.group("roadmap2")
-            or sync_match.group("roadmap3")
-            or ""
+            sync_match.group("roadmap") or sync_match.group("roadmap2") or sync_match.group("roadmap3") or ""
         ).strip()
         embed = getattr(_app().memory_store, "embed", None)
         if rm_ref:
@@ -1057,7 +1050,10 @@ def _learning_command(
                 f"Nice work — confirmed **{chosen['topic_name']}** as completed based on your code!",
                 "local-learning",
             )
-        return (f"Got it, dismissed the completion suggestion for **{chosen['topic_name']}**.", "local-learning")
+        return (
+            f"Got it, dismissed the completion suggestion for **{chosen['topic_name']}**.",
+            "local-learning",
+        )
     if _LEARNING_PROGRESS_PATTERN.fullmatch(normalized) or _LEARNING_BARE_PATTERN.fullmatch(normalized):
         return _learning_progress_reply()
     if _LEARNING_NEXT_PATTERN.fullmatch(normalized):
@@ -1067,7 +1063,10 @@ def _learning_command(
     if _LEARNING_ACTIVITY_PATTERN.fullmatch(normalized):
         activities = learning_progress.list_activities(limit=8)
         if not activities:
-            return ("No learning activity recorded yet. Start a topic to log your progress!", "local-learning")
+            return (
+                "No learning activity recorded yet. Start a topic to log your progress!",
+                "local-learning",
+            )
         lines = [
             f"- **{a['topic_name']}** ({a['roadmap_name']}): {a['kind']}"
             + (f" via task *{a['task_title']}*" if a.get("task_title") else "")
@@ -1132,7 +1131,8 @@ def _learning_command(
                 t_low = target_str.lower()
                 chosen = next(
                     (
-                        lnk for lnk in links
+                        lnk
+                        for lnk in links
                         if t_low in lnk["topic_name"].lower() or t_low in lnk["task_title"].lower()
                     ),
                     chosen,
@@ -1147,13 +1147,12 @@ def _learning_command(
     auto_path = _LEARNING_PATH_AUTO_CREATE_PATTERN.fullmatch(normalized)
     if auto_path:
         raw_name = (
-            auto_path.group("name1")
-            or auto_path.group("name2")
-            or auto_path.group("name3")
-            or ""
+            auto_path.group("name1") or auto_path.group("name2") or auto_path.group("name3") or ""
         ).strip(" \"':-")
         # Guard against matching status/start commands like "start learning Java Basics"
-        if raw_name and not normalized.lower().startswith(("start learning ", "continue learning ", "resume learning ")):
+        if raw_name and not normalized.lower().startswith(
+            ("start learning ", "continue learning ", "resume learning ")
+        ):
             raw_name = re.sub(
                 r"\s+(?:and\s+)?(?:with\s+|divide(?:\s+into)?\s+|auto[\s\-]?generate\s+)?sub[\s\-]?topics?$",
                 "",
@@ -1176,7 +1175,9 @@ def _learning_command(
         rm_name = rm_create.group("name").strip(" \"'")
         cat = (rm_create.group("cat") or rm_create.group("cat2") or "technical").lower()
         # Check if inline sub-topics were given after a colon or "with topics ..."
-        inline_split = re.split(r"\s*(?::|\bwith\s+(?:sub[\s\-]?)?topics?\b)\s*", rm_name, maxsplit=1, flags=re.IGNORECASE)
+        inline_split = re.split(
+            r"\s*(?::|\bwith\s+(?:sub[\s\-]?)?topics?\b)\s*", rm_name, maxsplit=1, flags=re.IGNORECASE
+        )
         if len(inline_split) == 2 and inline_split[0].strip() and inline_split[1].strip():
             imported = learning_progress.import_learning_path(
                 name=inline_split[0].strip(" \"'"),
@@ -1338,5 +1339,3 @@ def _learning_command(
                 return None
             return _learning_complete_reply(reference, name=name, chat_id=chat_id)
     return None
-
-

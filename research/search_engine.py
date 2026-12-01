@@ -64,9 +64,7 @@ def search(
     try:
         payload = _call_provider(client, query, max_results, depth)
     except Exception as error:  # Provider-specific errors vary by version.
-        LOGGER.warning(
-            "Tavily search failed for %r: %s", query, _scrub(str(error), api_key)
-        )
+        LOGGER.warning("Tavily search failed for %r: %s", query, _scrub(str(error), api_key))
         raise SearchFailed("The web search provider could not complete the search.") from error
 
     sources = _normalize(payload, max_results)
@@ -124,6 +122,7 @@ class _HttpTavilyClient:
 def _build_client(api_key: str):
     try:
         from tavily import TavilyClient
+
         return TavilyClient(api_key=api_key)
     except ImportError:
         return _HttpTavilyClient(api_key=api_key)

@@ -208,4 +208,3 @@ def test_get_reminders_include_completed(monkeypatch, temp_db):
     assert first_active_idx < first_done_idx
     assert rems_all[first_done_idx]["completed"] == 1
     assert rems_all[first_active_idx]["completed"] == 0
-

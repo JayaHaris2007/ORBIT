@@ -144,7 +144,10 @@ def resolve_entity(
 
     # Weak match refusal
     if top_score < 70.0:
-        return None, {"status": "not_found", "message": f"No {entity_name} found matching '{query}' (best match {top_score:.0f}% < 70%)."}
+        return None, {
+            "status": "not_found",
+            "message": f"No {entity_name} found matching '{query}' (best match {top_score:.0f}% < 70%).",
+        }
 
     # Check ambiguity: second candidate >= 70 and gap < 10
     if len(scored) > 1:
@@ -153,11 +156,16 @@ def resolve_entity(
             cands = []
             for s, itm in scored[:3]:
                 if s >= 70.0:
-                    cands.append({
-                        "id": itm.get("id"),
-                        "title": itm.get(title_key) or itm.get("name") or itm.get("text") or itm.get("content"),
-                        "score": round(s, 1),
-                    })
+                    cands.append(
+                        {
+                            "id": itm.get("id"),
+                            "title": itm.get(title_key)
+                            or itm.get("name")
+                            or itm.get("text")
+                            or itm.get("content"),
+                            "score": round(s, 1),
+                        }
+                    )
             return None, {
                 "status": "ambiguous",
                 "message": f"Multiple {entity_name}s matched '{query}'. Please specify which one.",
@@ -168,6 +176,7 @@ def resolve_entity(
 
 
 # --- Tool Executors ---
+
 
 # 1. Reminders
 def _exec_create_reminder(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
@@ -242,6 +251,7 @@ def _exec_update_reminder(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
         item.get("chat_id") or ctx.chat_id,
     )
     from app import _schedule_reminder
+
     _schedule_reminder(updated)
 
     ctx.ui_actions.append({"type": "refresh", "sections": ["reminders"]})
@@ -259,7 +269,10 @@ def _exec_update_reminder(args: dict[str, Any], ctx: ToolContext) -> dict[str, A
 
 def _exec_delete_reminder(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if ctx.has_called_web_search:
-        return {"status": "error", "message": "Destructive operations are forbidden in the same turn as web search."}
+        return {
+            "status": "error",
+            "message": "Destructive operations are forbidden in the same turn as web search.",
+        }
 
     rem_ref = args.get("reminder")
     live = ctx.deps.live_reminders()
@@ -285,6 +298,7 @@ def _parse_due_value(raw_due: Any, ctx: ToolContext) -> str | None:
         return None
     try:
         from services.productivity_parsers import _parse_task_due_date
+
         parsed_iso = _parse_task_due_date(raw_str)
         if parsed_iso:
             return parsed_iso
@@ -307,6 +321,7 @@ def _exec_create_task(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if due_iso is None:
         try:
             from services.productivity_parsers import _extract_task_due_date
+
             extracted_title, extracted_due = _extract_task_due_date(title)
             if extracted_due and extracted_title:
                 title, due_iso = extracted_title, extracted_due
@@ -381,13 +396,15 @@ def _exec_update_task(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
                 due_at=due_iso,
                 completed=bool(completed) if completed is not None else None,
             )
-            updated_list.append({
-                "id": u["id"],
-                "title": u["title"],
-                "priority": u["priority"],
-                "due_at": u.get("due_at"),
-                "completed": bool(u.get("completed")),
-            })
+            updated_list.append(
+                {
+                    "id": u["id"],
+                    "title": u["title"],
+                    "priority": u["priority"],
+                    "due_at": u.get("due_at"),
+                    "completed": bool(u.get("completed")),
+                }
+            )
         ctx.ui_actions.append({"type": "refresh", "sections": ["tasks", "gamification"]})
         ctx.ui_actions.append({"type": "navigate", "page": "todos", "route": "/todos"})
         return {"status": "ok", "tasks": updated_list, "count": len(updated_list)}
@@ -407,6 +424,7 @@ def _exec_update_task(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if completed and not was_completed:
         try:
             import app as _app_mod
+
             ctx.deps.run_learning_hook(lambda: _app_mod._learning_on_task_completed(item["id"]))
         except Exception:
             pass
@@ -427,7 +445,10 @@ def _exec_update_task(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 
 def _exec_delete_task(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if ctx.has_called_web_search:
-        return {"status": "error", "message": "Destructive operations are forbidden in the same turn as web search."}
+        return {
+            "status": "error",
+            "message": "Destructive operations are forbidden in the same turn as web search.",
+        }
 
     task_ref = args.get("task")
     tasks = ctx.deps.memory_store.list_tasks(include_completed=True)
@@ -504,13 +525,15 @@ def _exec_complete_habit(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
         updated_list = []
         for h in habits:
             u = ctx.deps.memory_store.set_habit_completion(h["id"], date_str, completed)
-            updated_list.append({
-                "id": u["id"],
-                "name": u["name"],
-                "streak": u.get("streak", 0),
-                "completed": completed,
-                "date": date_str,
-            })
+            updated_list.append(
+                {
+                    "id": u["id"],
+                    "name": u["name"],
+                    "streak": u.get("streak", 0),
+                    "completed": completed,
+                    "date": date_str,
+                }
+            )
         ctx.ui_actions.append({"type": "refresh", "sections": ["habits", "gamification"]})
         ctx.ui_actions.append({"type": "navigate", "page": "habits", "route": "/habits"})
         return {"status": "ok", "habits": updated_list, "count": len(updated_list)}
@@ -536,7 +559,10 @@ def _exec_complete_habit(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
 
 def _exec_delete_habit(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if ctx.has_called_web_search:
-        return {"status": "error", "message": "Destructive operations are forbidden in the same turn as web search."}
+        return {
+            "status": "error",
+            "message": "Destructive operations are forbidden in the same turn as web search.",
+        }
 
     habit_ref = args.get("habit")
     habits = ctx.deps.memory_store.list_habits()
@@ -573,7 +599,11 @@ def _exec_save_memory(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     except ValueError as exc:
         if "already exists" in str(exc).lower():
             # Treat idempotently as success rather than throwing error
-            existing = [m for m in ctx.deps.memory_store.list_memories() if m["content"].strip().lower() == content.lower()]
+            existing = [
+                m
+                for m in ctx.deps.memory_store.list_memories()
+                if m["content"].strip().lower() == content.lower()
+            ]
             mem_id = existing[0]["id"] if existing else None
             return {
                 "status": "ok",
@@ -593,15 +623,17 @@ def _exec_search_memory(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     return {
         "status": "ok",
         "results": [
-            {"id": m["id"], "content": m["content"], "score": round(m.get("score", 0.0), 3)}
-            for m in results
+            {"id": m["id"], "content": m["content"], "score": round(m.get("score", 0.0), 3)} for m in results
         ],
     }
 
 
 def _exec_delete_memory(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if ctx.has_called_web_search:
-        return {"status": "error", "message": "Destructive operations are forbidden in the same turn as web search."}
+        return {
+            "status": "error",
+            "message": "Destructive operations are forbidden in the same turn as web search.",
+        }
 
     mem_ref = args.get("memory")
     memories = ctx.deps.memory_store.list_memories()
@@ -641,9 +673,21 @@ def _exec_get_overview(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]
     return {
         "status": "ok",
         "pending_tasks": [{"id": t["id"], "title": t["title"], "priority": t["priority"]} for t in tasks],
-        "habits": [{"name": h["name"], "streak": h.get("streak", 0), "done_today": today in h.get("completed_dates", [])} for h in habits],
-        "active_reminders": [{"id": r["id"], "title": r["title"], "remind_at": r["remind_at"]} for r in reminders],
-        "gamification": {"xp": gamification.get("xp", 0), "global_streak": gamification.get("global_streak", 0)},
+        "habits": [
+            {
+                "name": h["name"],
+                "streak": h.get("streak", 0),
+                "done_today": today in h.get("completed_dates", []),
+            }
+            for h in habits
+        ],
+        "active_reminders": [
+            {"id": r["id"], "title": r["title"], "remind_at": r["remind_at"]} for r in reminders
+        ],
+        "gamification": {
+            "xp": gamification.get("xp", 0),
+            "global_streak": gamification.get("global_streak", 0),
+        },
         "learning": learning,
     }
 
@@ -661,16 +705,22 @@ def _exec_web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         formatted = []
         for r in raw_results[:5]:
             snippet = r.get("content") or ""
-            formatted.append({
-                "title": r.get("title", ""),
-                "domain": r.get("domain", ""),
-                "snippet": snippet[:200],
-                "url": r.get("url", ""),
-            })
+            formatted.append(
+                {
+                    "title": r.get("title", ""),
+                    "domain": r.get("domain", ""),
+                    "snippet": snippet[:200],
+                    "url": r.get("url", ""),
+                }
+            )
         return {"status": "ok", "results": formatted}
     except Exception as exc:
         err_msg = str(exc)
-        if "not configured" in err_msg.lower() or "missing" in err_msg.lower() or "searchnotconfigured" in type(exc).__name__.lower():
+        if (
+            "not configured" in err_msg.lower()
+            or "missing" in err_msg.lower()
+            or "searchnotconfigured" in type(exc).__name__.lower()
+        ):
             return {"status": "error", "message": "Web search is not configured."}
         return {"status": "error", "message": f"Search failed: {err_msg}"}
 
@@ -693,7 +743,10 @@ def _exec_navigate(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         page = "dashboard"
 
     if page not in valid_pages:
-        return {"status": "error", "message": f"Unknown page '{page}'. Valid pages: {', '.join(valid_pages)}."}
+        return {
+            "status": "error",
+            "message": f"Unknown page '{page}'. Valid pages: {', '.join(valid_pages)}.",
+        }
 
     route = f"/{page}"
     ctx.ui_actions.append({"type": "navigate", "page": page, "route": route})
@@ -716,6 +769,7 @@ def _exec_create_learning_roadmap(args: dict[str, Any], ctx: ToolContext) -> dic
         return {"status": "error", "message": "Learning schema is not initialized."}
 
     from learning import progress
+
     try:
         rm = progress.create_roadmap(name=name, category=category, description=description)
         ctx.ui_actions.append({"type": "refresh", "sections": ["learning"]})
@@ -750,7 +804,33 @@ def _parse_iso_dt(raw: Any, default_tz: Any) -> datetime | None:
         return None
 
 
-_ACRONYMS = {"sql", "dbms", "ai", "ml", "dl", "nlp", "ui", "ux", "dsa", "oop", "api", "rest", "css", "html", "js", "ts", "aws", "gcp", "ci", "cd", "jwt", "llm", "rag", "os", "cn"}
+_ACRONYMS = {
+    "sql",
+    "dbms",
+    "ai",
+    "ml",
+    "dl",
+    "nlp",
+    "ui",
+    "ux",
+    "dsa",
+    "oop",
+    "api",
+    "rest",
+    "css",
+    "html",
+    "js",
+    "ts",
+    "aws",
+    "gcp",
+    "ci",
+    "cd",
+    "jwt",
+    "llm",
+    "rag",
+    "os",
+    "cn",
+}
 
 
 def _clean_roadmap_title(raw_topic: str) -> str:
@@ -830,6 +910,7 @@ def _exec_create_learning_topic(args: dict[str, Any], ctx: ToolContext) -> dict[
         return {"status": "error", "message": "Learning schema is not initialized."}
 
     from learning import progress
+
     roadmap_name = args.get("roadmap")
     roadmap_id = None
     target_roadmap_name = None
@@ -917,6 +998,7 @@ def _exec_complete_learning_topic(args: dict[str, Any], ctx: ToolContext) -> dic
         return {"status": "error", "message": "Learning schema is not initialized."}
 
     from learning import progress, schema
+
     with schema.connect() as conn:
         rows = [dict(r) for r in conn.execute("SELECT id, name, status, roadmap_id FROM topics").fetchall()]
 
@@ -973,7 +1055,10 @@ def _exec_complete_learning_topic(args: dict[str, Any], ctx: ToolContext) -> dic
 
 def _exec_delete_learning_roadmap(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if ctx.has_called_web_search:
-        return {"status": "error", "message": "Destructive operations are forbidden in the same turn as web search."}
+        return {
+            "status": "error",
+            "message": "Destructive operations are forbidden in the same turn as web search.",
+        }
 
     rm_ref = args.get("roadmap")
     if not rm_ref:
@@ -983,6 +1068,7 @@ def _exec_delete_learning_roadmap(args: dict[str, Any], ctx: ToolContext) -> dic
         return {"status": "error", "message": "Learning schema is not initialized."}
 
     from learning import progress
+
     summaries = progress.roadmap_summaries()
     item, err = resolve_entity(rm_ref, summaries, title_key="name", entity_name="roadmap")
     if err:
@@ -999,7 +1085,10 @@ def _exec_delete_learning_roadmap(args: dict[str, Any], ctx: ToolContext) -> dic
 
 def _exec_delete_learning_topic(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if ctx.has_called_web_search:
-        return {"status": "error", "message": "Destructive operations are forbidden in the same turn as web search."}
+        return {
+            "status": "error",
+            "message": "Destructive operations are forbidden in the same turn as web search.",
+        }
 
     topic_ref = args.get("topic")
     if not topic_ref:
@@ -1009,6 +1098,7 @@ def _exec_delete_learning_topic(args: dict[str, Any], ctx: ToolContext) -> dict[
         return {"status": "error", "message": "Learning schema is not initialized."}
 
     from learning import schema
+
     with schema.connect() as conn:
         rows = [dict(r) for r in conn.execute("SELECT id, name, status, roadmap_id FROM topics").fetchall()]
 
@@ -1045,6 +1135,7 @@ def _exec_link_learning_folder(args: dict[str, Any], ctx: ToolContext) -> dict[s
         return {"status": "error", "message": "Learning schema is not initialized."}
 
     from learning import code_rag, progress
+
     summaries = progress.roadmap_summaries()
     rm = progress.find_roadmap(roadmap_ref)
     if rm is None:
@@ -1080,6 +1171,7 @@ def _exec_sync_learning_folder(args: dict[str, Any], ctx: ToolContext) -> dict[s
         return {"status": "error", "message": "Learning schema is not initialized."}
 
     from learning import code_rag, progress
+
     roadmap_ref = str(args.get("roadmap") or "").strip()
     embed = getattr(ctx.deps.memory_store, "embed", None)
 
@@ -1142,6 +1234,7 @@ def _exec_search_learning_code(args: dict[str, Any], ctx: ToolContext) -> dict[s
         return {"status": "error", "message": "Learning schema is not initialized."}
 
     from learning import code_rag, progress
+
     roadmap_id = None
     roadmap_ref = str(args.get("roadmap") or "").strip()
     if roadmap_ref:
@@ -1177,6 +1270,7 @@ def _exec_get_analytics(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     category = str(args.get("category", "all")).lower()
 
     from datetime import timedelta
+
     tz = ctx.deps.local_timezone
     now = datetime.now(tz)
     if period == "today":
@@ -1191,13 +1285,11 @@ def _exec_get_analytics(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
     if category in ("tasks", "all"):
         all_tasks = ctx.deps.memory_store.list_tasks(include_completed=True)
         completed = [
-            t for t in all_tasks
+            t
+            for t in all_tasks
             if t.get("completed") and (_parse_iso_dt(t.get("completed_at"), tz) or start) >= start
         ]
-        created = [
-            t for t in all_tasks
-            if (_parse_iso_dt(t.get("created_at"), tz) or start) >= start
-        ]
+        created = [t for t in all_tasks if (_parse_iso_dt(t.get("created_at"), tz) or start) >= start]
         result["tasks"] = {
             "completed": len(completed),
             "created": len(created),
@@ -1226,11 +1318,16 @@ def _exec_get_analytics(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
 
 def _exec_batch_update_tasks(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     action = str(args.get("action", "")).lower()
-    filter_type = str(args.get("filter", "all_completed" if action in ("reopen", "uncomplete") else "all_pending")).lower()
+    filter_type = str(
+        args.get("filter", "all_completed" if action in ("reopen", "uncomplete") else "all_pending")
+    ).lower()
     new_due = args.get("new_due")
 
     if action not in ("reschedule", "complete", "reopen", "uncomplete"):
-        return {"status": "error", "message": "Action must be 'reschedule', 'complete', 'reopen', or 'uncomplete'."}
+        return {
+            "status": "error",
+            "message": "Action must be 'reschedule', 'complete', 'reopen', or 'uncomplete'.",
+        }
 
     include_completed = action in ("reopen", "uncomplete") or filter_type in ("all_completed", "all")
     tasks = ctx.deps.memory_store.list_tasks(include_completed=include_completed)
@@ -1310,6 +1407,7 @@ def _exec_control_ui(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 
 # --- Tool Registry Definition ---
 
+
 def _exec_check_email(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Read-only, spam-filtered Gmail inbox digest."""
     from services import gmail_reader
@@ -1352,6 +1450,7 @@ def _exec_create_routine(args: dict[str, Any], ctx: ToolContext) -> dict[str, An
     steps_in = args.get("steps")
     if isinstance(steps_in, str):
         import json as _json
+
         try:
             steps_in = _json.loads(steps_in)
         except Exception:
@@ -1713,8 +1812,14 @@ TOOLS: list[ToolDefinition] = [
             "type": "object",
             "properties": {
                 "title": {"type": "string", "description": "What to be reminded about."},
-                "when": {"type": "string", "description": "Natural language time (e.g. 'in 5 minutes', 'tomorrow 3pm')."},
-                "recurrence": {"type": "string", "description": "Optional recurring pattern (e.g. 'every day', 'every 2 hours')."},
+                "when": {
+                    "type": "string",
+                    "description": "Natural language time (e.g. 'in 5 minutes', 'tomorrow 3pm').",
+                },
+                "recurrence": {
+                    "type": "string",
+                    "description": "Optional recurring pattern (e.g. 'every day', 'every 2 hours').",
+                },
             },
             "required": ["title", "when"],
         },
@@ -1764,7 +1869,11 @@ TOOLS: list[ToolDefinition] = [
             "type": "object",
             "properties": {
                 "title": {"type": "string", "description": "Task description or title."},
-                "priority": {"type": "string", "enum": ["low", "medium", "high"], "description": "Priority level."},
+                "priority": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high"],
+                    "description": "Priority level.",
+                },
                 "due": {"type": "string", "description": "Optional natural language due date/time."},
             },
             "required": ["title"],
@@ -1778,7 +1887,11 @@ TOOLS: list[ToolDefinition] = [
         parameters={
             "type": "object",
             "properties": {
-                "status": {"type": "string", "enum": ["pending", "completed", "all"], "description": "Task status filter."},
+                "status": {
+                    "type": "string",
+                    "enum": ["pending", "completed", "all"],
+                    "description": "Task status filter.",
+                },
             },
         },
         destructive=False,
@@ -1792,9 +1905,19 @@ TOOLS: list[ToolDefinition] = [
             "properties": {
                 "task": {"type": "string", "description": "Task ID, title, or 'all' for all tasks."},
                 "title": {"type": "string", "description": "New task title."},
-                "priority": {"type": "string", "enum": ["low", "medium", "high"], "description": "New priority."},
-                "due": {"type": "string", "description": "New due date/time (e.g. '20-11-2026', 'tomorrow')."},
-                "completed": {"type": "boolean", "description": "Set task completed status (true for completed, false to reopen/unmark)."},
+                "priority": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high"],
+                    "description": "New priority.",
+                },
+                "due": {
+                    "type": "string",
+                    "description": "New due date/time (e.g. '20-11-2026', 'tomorrow').",
+                },
+                "completed": {
+                    "type": "boolean",
+                    "description": "Set task completed status (true for completed, false to reopen/unmark).",
+                },
             },
             "required": ["task"],
         },
@@ -1934,7 +2057,15 @@ TOOLS: list[ToolDefinition] = [
             "properties": {
                 "page": {
                     "type": "string",
-                    "enum": ["dashboard", "habits", "todos", "reminders", "learning", "analytics", "settings"],
+                    "enum": [
+                        "dashboard",
+                        "habits",
+                        "todos",
+                        "reminders",
+                        "learning",
+                        "analytics",
+                        "settings",
+                    ],
                     "description": "Page to open.",
                 },
             },
@@ -1951,7 +2082,11 @@ TOOLS: list[ToolDefinition] = [
             "type": "object",
             "properties": {
                 "name": {"type": "string", "description": "Roadmap title."},
-                "category": {"type": "string", "enum": ["academic", "technical", "personal"], "description": "Roadmap category."},
+                "category": {
+                    "type": "string",
+                    "enum": ["academic", "technical", "personal"],
+                    "description": "Roadmap category.",
+                },
                 "description": {"type": "string", "description": "Optional roadmap goal or description."},
             },
             "required": ["name"],
@@ -2061,8 +2196,16 @@ TOOLS: list[ToolDefinition] = [
         parameters={
             "type": "object",
             "properties": {
-                "period": {"type": "string", "enum": ["today", "week", "month"], "description": "Time window."},
-                "category": {"type": "string", "enum": ["tasks", "habits", "all"], "description": "Category to filter."},
+                "period": {
+                    "type": "string",
+                    "enum": ["today", "week", "month"],
+                    "description": "Time window.",
+                },
+                "category": {
+                    "type": "string",
+                    "enum": ["tasks", "habits", "all"],
+                    "description": "Category to filter.",
+                },
             },
         },
         destructive=False,
@@ -2074,8 +2217,16 @@ TOOLS: list[ToolDefinition] = [
         parameters={
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["reschedule", "complete", "reopen", "uncomplete"], "description": "Batch operation."},
-                "filter": {"type": "string", "enum": ["overdue", "high_priority", "all_pending", "all_completed", "all"], "description": "Filter criteria."},
+                "action": {
+                    "type": "string",
+                    "enum": ["reschedule", "complete", "reopen", "uncomplete"],
+                    "description": "Batch operation.",
+                },
+                "filter": {
+                    "type": "string",
+                    "enum": ["overdue", "high_priority", "all_pending", "all_completed", "all"],
+                    "description": "Filter criteria.",
+                },
                 "new_due": {"type": "string", "description": "New due time if action is reschedule."},
             },
             "required": ["action"],
@@ -2090,7 +2241,11 @@ TOOLS: list[ToolDefinition] = [
         parameters={
             "type": "object",
             "properties": {
-                "action_type": {"type": "string", "enum": ["apply_filter", "highlight_item", "open_modal", "show_toast"], "description": "UI action to invoke."},
+                "action_type": {
+                    "type": "string",
+                    "enum": ["apply_filter", "highlight_item", "open_modal", "show_toast"],
+                    "description": "UI action to invoke.",
+                },
                 "target": {"type": "string", "description": "Target UI section or element identifier."},
                 "value": {"type": "string", "description": "Value or parameter for the UI action."},
                 "message": {"type": "string", "description": "Notification message if showing toast."},
@@ -2108,7 +2263,10 @@ TOOLS: list[ToolDefinition] = [
             "type": "object",
             "properties": {
                 "max_results": {"type": "integer", "description": "How many emails to return (1-20)."},
-                "include_read": {"type": "boolean", "description": "Also include already-read emails from today."},
+                "include_read": {
+                    "type": "boolean",
+                    "description": "Also include already-read emails from today.",
+                },
             },
         },
         destructive=False,
@@ -2129,13 +2287,33 @@ TOOLS: list[ToolDefinition] = [
                     "items": {
                         "type": "object",
                         "properties": {
-                            "title": {"type": "string", "description": "Step name, e.g. 'Anti-dandruff Shampoo'."},
-                            "time_of_day": {"type": "string", "description": "Time like '08:00', '9:00 AM', '22:00'."},
-                            "schedule_type": {"type": "string", "enum": ["daily", "weekdays", "interval"], "description": "Schedule mode."},
-                            "days_of_week": {"type": "array", "items": {"type": "string"}, "description": "Weekdays like ['mon','wed','fri']."},
-                            "interval_days": {"type": "integer", "description": "Every N days when schedule_type is interval."},
+                            "title": {
+                                "type": "string",
+                                "description": "Step name, e.g. 'Anti-dandruff Shampoo'.",
+                            },
+                            "time_of_day": {
+                                "type": "string",
+                                "description": "Time like '08:00', '9:00 AM', '22:00'.",
+                            },
+                            "schedule_type": {
+                                "type": "string",
+                                "enum": ["daily", "weekdays", "interval"],
+                                "description": "Schedule mode.",
+                            },
+                            "days_of_week": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "Weekdays like ['mon','wed','fri'].",
+                            },
+                            "interval_days": {
+                                "type": "integer",
+                                "description": "Every N days when schedule_type is interval.",
+                            },
                             "notes": {"type": "string", "description": "Dosage or usage notes."},
-                            "duration_days": {"type": "integer", "description": "Optional course length in days."},
+                            "duration_days": {
+                                "type": "integer",
+                                "description": "Optional course length in days.",
+                            },
                         },
                         "required": ["title", "time_of_day"],
                     },
@@ -2153,12 +2331,32 @@ TOOLS: list[ToolDefinition] = [
             "type": "object",
             "properties": {
                 "routine": {"type": "string", "description": "Routine name or ID (auto-created if new)."},
-                "title": {"type": "string", "description": "Step title, e.g. 'Scalp Lotion' or 'Hair Tablet'."},
-                "time_of_day": {"type": "string", "description": "Time of day, e.g. '08:00', '9:30 PM', 'night'."},
-                "schedule_type": {"type": "string", "enum": ["daily", "weekdays", "interval"], "description": "Schedule mode."},
-                "days_of_week": {"type": "array", "items": {"type": "string"}, "description": "Weekday codes e.g. ['mon','wed','fri']."},
-                "interval_days": {"type": "integer", "description": "Repeat every N days (e.g. 2 for alternate days)."},
-                "notes": {"type": "string", "description": "Optional dosage/instructions (e.g. 'after breakfast')."},
+                "title": {
+                    "type": "string",
+                    "description": "Step title, e.g. 'Scalp Lotion' or 'Hair Tablet'.",
+                },
+                "time_of_day": {
+                    "type": "string",
+                    "description": "Time of day, e.g. '08:00', '9:30 PM', 'night'.",
+                },
+                "schedule_type": {
+                    "type": "string",
+                    "enum": ["daily", "weekdays", "interval"],
+                    "description": "Schedule mode.",
+                },
+                "days_of_week": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Weekday codes e.g. ['mon','wed','fri'].",
+                },
+                "interval_days": {
+                    "type": "integer",
+                    "description": "Repeat every N days (e.g. 2 for alternate days).",
+                },
+                "notes": {
+                    "type": "string",
+                    "description": "Optional dosage/instructions (e.g. 'after breakfast').",
+                },
                 "duration_days": {"type": "integer", "description": "Optional course duration in days."},
                 "end_date": {"type": "string", "description": "Optional YYYY-MM-DD end date."},
             },
@@ -2173,7 +2371,10 @@ TOOLS: list[ToolDefinition] = [
         parameters={
             "type": "object",
             "properties": {
-                "today_only": {"type": "boolean", "description": "If true, return only steps scheduled for today."},
+                "today_only": {
+                    "type": "boolean",
+                    "description": "If true, return only steps scheduled for today.",
+                },
                 "routine": {"type": "string", "description": "Optional routine name filter."},
             },
         },
@@ -2227,7 +2428,10 @@ TOOLS: list[ToolDefinition] = [
         parameters={
             "type": "object",
             "properties": {
-                "roadmap": {"type": "string", "description": "Optional roadmap name to focus on (default: all linked folders)."},
+                "roadmap": {
+                    "type": "string",
+                    "description": "Optional roadmap name to focus on (default: all linked folders).",
+                },
             },
         },
         destructive=False,
@@ -2239,7 +2443,10 @@ TOOLS: list[ToolDefinition] = [
         parameters={
             "type": "object",
             "properties": {
-                "generate_notes": {"type": "boolean", "description": "Whether to also sync session code edits on stop (default true)."},
+                "generate_notes": {
+                    "type": "boolean",
+                    "description": "Whether to also sync session code edits on stop (default true).",
+                },
             },
         },
         destructive=False,
@@ -2251,8 +2458,14 @@ TOOLS: list[ToolDefinition] = [
         parameters={
             "type": "object",
             "properties": {
-                "roadmap": {"type": "string", "description": "Optional roadmap name to sync (default: active session or all linked folders)."},
-                "force": {"type": "boolean", "description": "Regenerate notes even if file hashes have not changed."},
+                "roadmap": {
+                    "type": "string",
+                    "description": "Optional roadmap name to sync (default: active session or all linked folders).",
+                },
+                "force": {
+                    "type": "boolean",
+                    "description": "Regenerate notes even if file hashes have not changed.",
+                },
             },
         },
         destructive=False,
@@ -2295,6 +2508,7 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {t.name: t for t in TOOLS}
 
 # --- Argument Validation and Execution Dispatch ---
 
+
 def validate_and_execute_tool(
     tool_name: str,
     raw_args: Any,
@@ -2318,8 +2532,15 @@ def validate_and_execute_tool(
 
     # Check required keys
     for req_key in required:
-        if req_key not in raw_args or raw_args[req_key] is None or (isinstance(raw_args[req_key], str) and not raw_args[req_key].strip()):
-            return {"status": "error", "message": f"Missing required parameter '{req_key}' for tool '{tool_name}'."}
+        if (
+            req_key not in raw_args
+            or raw_args[req_key] is None
+            or (isinstance(raw_args[req_key], str) and not raw_args[req_key].strip())
+        ):
+            return {
+                "status": "error",
+                "message": f"Missing required parameter '{req_key}' for tool '{tool_name}'.",
+            }
 
     # Strip unknown keys and validate types / enums
     cleaned_args: dict[str, Any] = {}
@@ -2353,4 +2574,3 @@ def validate_and_execute_tool(
     except Exception as exc:
         log.exception("Tool %s execution failed", tool_name)
         return {"status": "error", "message": f"Execution error in {tool_name}: {exc}"}
-

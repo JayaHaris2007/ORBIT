@@ -16,8 +16,7 @@ class FakeTokenizer:
             raise TypeError("Simulated chat template failure for fallback testing")
         # Approximate 1 token per word + fixed overhead per message
         total_tokens = sum(
-            len(m["content"].split()) * self.tokens_per_word + self.fixed_overhead
-            for m in messages
+            len(m["content"].split()) * self.tokens_per_word + self.fixed_overhead for m in messages
         )
         return [0] * total_tokens
 

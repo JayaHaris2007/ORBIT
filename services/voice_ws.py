@@ -20,6 +20,7 @@ def run_existing_tts(text: str, output_path: str) -> None:
     """Synthesize speech into WAV audio file."""
     try:
         from voice.tts import audio_to_wav_bytes, get_tts_engine
+
         engine = get_tts_engine()
         engine.load()
         if engine.available:
@@ -36,6 +37,7 @@ def run_existing_tts(text: str, output_path: str) -> None:
         import math
         import struct
         import wave
+
         sr = 16000
         duration = 0.4
         with wave.open(output_path, "wb") as wf:
@@ -50,15 +52,18 @@ def run_existing_tts(text: str, output_path: str) -> None:
     except Exception as wav_err:
         logging.getLogger("orbit007").warning("Fallback WAV warning: %s", wav_err)
 
+
 def transcribe_pcm_bytes(pcm_bytes: bytes) -> str:
     """Transcribe 16 kHz mono 16-bit PCM bytes."""
     try:
         from voice.stt import get_stt
+
         stt = get_stt()
         return stt.transcribe(pcm_bytes)
     except Exception as err:
         logging.getLogger("orbit007").warning("STT failed: %s", err)
         return ""
+
 
 class ConnectionManager:
     def __init__(self) -> None:
@@ -122,10 +127,12 @@ def _cleanup_tts(max_age_s: int = 600) -> None:
         except OSError:
             pass
 
+
 def _cleanup_temp_audio() -> None:
     _app()._cleanup_tts(max_age_s=600)
     try:
         from voice.config import TMP_DIR
+
         if TMP_DIR.exists():
             cutoff = time.time() - 600
             for item in TMP_DIR.iterdir():
@@ -138,9 +145,6 @@ def _cleanup_temp_audio() -> None:
                     pass
     except Exception as exc:
         logging.getLogger("orbit007").warning("Temp audio cleanup error: %s", exc)
-
-
-
 
 
 async def process_agent_turn(
@@ -191,7 +195,3 @@ async def process_agent_turn(
         "navigate": outcome.navigate,
         "ui_actions": outcome.ui_actions,
     }
-
-
-
-

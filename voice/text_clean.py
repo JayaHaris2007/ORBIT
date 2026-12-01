@@ -33,11 +33,11 @@ _STRIKETHROUGH = re.compile(r"~~")
 # Emojis and miscellaneous symbols
 _EMOJI_PATTERN = re.compile(
     r"[\U00010000-\U0010ffff"  # Astral planes (surrogate-pair emojis)
-    r"\u2600-\u27bf"          # Misc symbols & dingbats
-    r"\u2300-\u23ff"          # Misc technical
+    r"\u2600-\u27bf"  # Misc symbols & dingbats
+    r"\u2300-\u23ff"  # Misc technical
     r"\u2b50-\u2b55"
-    r"\ufe0e\ufe0f"           # Variation selectors
-    r"\u200d"                 # Zero-width joiner
+    r"\ufe0e\ufe0f"  # Variation selectors
+    r"\u200d"  # Zero-width joiner
     r"]+",
     flags=re.UNICODE,
 )
@@ -48,9 +48,7 @@ _RUPEE_AMOUNT = re.compile(r"₹\s*(\d+(?:[.,]\d+)?)\s*([kKlL]|cr|crore|lakh)?(\
 _PERCENT_AMOUNT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
 
 # Section headers in structured replies
-_SECTION_HEADER = re.compile(
-    r"^(?:#{1,6}\s*)?(?P<label>[A-Za-z][A-Za-z0-9\s/&-]{0,30}):\s*$"
-)
+_SECTION_HEADER = re.compile(r"^(?:#{1,6}\s*)?(?P<label>[A-Za-z][A-Za-z0-9\s/&-]{0,30}):\s*$")
 _PAST_SECTION_LABELS = {"past", "completed", "archived", "previous", "ended", "closed", "done"}
 
 # Dash-separated detail lines (e.g. "Title — Date (Mode) — Details" or "Title - Details")
@@ -274,7 +272,11 @@ def summarize_for_speech(text: str, max_items: int = 4, max_prose_chars: int = 2
                     elif low.startswith("habit"):
                         # Summarize missed/pending habit if mentioned in lines
                         missed = next(
-                            (line for line in lines if re.search(r"\b(not done|missed|pending|uncompleted)\b", line, re.I)),
+                            (
+                                line
+                                for line in lines
+                                if re.search(r"\b(not done|missed|pending|uncompleted)\b", line, re.I)
+                            ),
                             None,
                         )
                         if missed:
@@ -357,11 +359,7 @@ def summarize_for_speech(text: str, max_items: int = 4, max_prose_chars: int = 2
         return cleaned_full
 
     # Split into sentences and keep the first 1-2 main sentences + any trailing question
-    sentence_chunks = [
-        s.strip()
-        for s in re.split(r"(?<=[.!?])\s+", cleaned_full)
-        if s.strip()
-    ]
+    sentence_chunks = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned_full) if s.strip()]
     if not sentence_chunks:
         return cleaned_full
 

@@ -265,41 +265,26 @@ class MemoryStore:
                 """
             )
             session_columns = {
-                row["name"]
-                for row in connection.execute("PRAGMA table_info(external_sessions)")
+                row["name"] for row in connection.execute("PRAGMA table_info(external_sessions)")
             }
             if "last_notification_id" not in session_columns:
                 connection.execute(
                     "ALTER TABLE external_sessions ADD COLUMN last_notification_id INTEGER NOT NULL DEFAULT 0"
                 )
-            reminder_columns = {
-                row["name"]
-                for row in connection.execute("PRAGMA table_info(reminders)")
-            }
+            reminder_columns = {row["name"] for row in connection.execute("PRAGMA table_info(reminders)")}
             if "chat_id" not in reminder_columns:
                 connection.execute(
                     "ALTER TABLE reminders ADD COLUMN chat_id TEXT "
                     "REFERENCES conversations(id) ON DELETE SET NULL"
                 )
-            task_columns = {
-                row["name"]
-                for row in connection.execute("PRAGMA table_info(tasks)")
-            }
+            task_columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
             if "completed_at" not in task_columns:
-                connection.execute(
-                    "ALTER TABLE tasks ADD COLUMN completed_at TEXT"
-                )
-                connection.execute(
-                    "UPDATE tasks SET completed_at = updated_at "
-                    "WHERE completed = 1"
-                )
+                connection.execute("ALTER TABLE tasks ADD COLUMN completed_at TEXT")
+                connection.execute("UPDATE tasks SET completed_at = updated_at WHERE completed = 1")
             if "description" not in task_columns:
-                connection.execute(
-                    "ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT ''"
-                )
+                connection.execute("ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT ''")
             connection.execute(
-                "INSERT OR IGNORE INTO gamification "
-                "(id, updated_at) VALUES (1, ?)",
+                "INSERT OR IGNORE INTO gamification (id, updated_at) VALUES (1, ?)",
                 (_now(),),
             )
 
@@ -316,22 +301,21 @@ class MemoryStore:
     def list_chats(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(
-                "SELECT id, title, created_at, updated_at FROM conversations "
-                "ORDER BY updated_at DESC"
+                "SELECT id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC"
             ).fetchall()
         return [dict(row) for row in rows]
 
     def chat_exists(self, chat_id: str) -> bool:
         with self.connect() as connection:
-            return connection.execute(
-                "SELECT 1 FROM conversations WHERE id = ?", (chat_id,)
-            ).fetchone() is not None
+            return (
+                connection.execute("SELECT 1 FROM conversations WHERE id = ?", (chat_id,)).fetchone()
+                is not None
+            )
 
     def get_messages(self, chat_id: str) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(
-                "SELECT id, role, content, created_at FROM messages "
-                "WHERE conversation_id = ? ORDER BY id",
+                "SELECT id, role, content, created_at FROM messages WHERE conversation_id = ? ORDER BY id",
                 (chat_id,),
             ).fetchall()
         return [dict(row) for row in rows]
@@ -344,8 +328,7 @@ class MemoryStore:
         now = _now()
         with self.connect() as connection:
             cursor = connection.execute(
-                "INSERT INTO messages(conversation_id, role, content, created_at) "
-                "VALUES (?, ?, ?, ?)",
+                "INSERT INTO messages(conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
                 (chat_id, role, content, now),
             )
             if role == "user":
@@ -365,9 +348,7 @@ class MemoryStore:
 
     def delete_chat(self, chat_id: str) -> bool:
         with self.connect() as connection:
-            result = connection.execute(
-                "DELETE FROM conversations WHERE id = ?", (chat_id,)
-            )
+            result = connection.execute("DELETE FROM conversations WHERE id = ?", (chat_id,))
         return result.rowcount > 0
 
     def clear_chats(self) -> None:
@@ -377,9 +358,7 @@ class MemoryStore:
     def clear_chat_messages(self, chat_id: str) -> int:
         """Delete all messages in a single conversation while preserving the chat row and all user data."""
         with self.connect() as connection:
-            cur = connection.execute(
-                "DELETE FROM messages WHERE conversation_id = ?", (chat_id,)
-            )
+            cur = connection.execute("DELETE FROM messages WHERE conversation_id = ?", (chat_id,))
             connection.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",
                 (_now(), chat_id),
@@ -409,9 +388,7 @@ class MemoryStore:
             return self.clear_chat_messages(chat_id)
         return 0
 
-    def reset_stale_external_chats(
-        self, provider: str, max_age_days: float = 3.0
-    ) -> dict[str, int]:
+    def reset_stale_external_chats(self, provider: str, max_age_days: float = 3.0) -> dict[str, int]:
         """Clear message history for every external chat of ``provider`` whose window reached ``max_age_days``."""
         if max_age_days <= 0:
             return {}
@@ -423,9 +400,7 @@ class MemoryStore:
                 cleared[cid] = removed
         return cleared
 
-    def get_or_create_external_chat(
-        self, provider: str, external_user_id: str
-    ) -> dict[str, Any]:
+    def get_or_create_external_chat(self, provider: str, external_user_id: str) -> dict[str, Any]:
         if not provider.strip() or not external_user_id.strip():
             raise ValueError("External session identifiers cannot be empty.")
         with self.connect() as connection:
@@ -468,8 +443,7 @@ class MemoryStore:
     def get_external_session(self, chat_id: str) -> dict[str, Any] | None:
         with self.connect() as connection:
             row = connection.execute(
-                "SELECT provider, external_user_id FROM external_sessions "
-                "WHERE conversation_id = ?",
+                "SELECT provider, external_user_id FROM external_sessions WHERE conversation_id = ?",
                 (chat_id,),
             ).fetchone()
         return dict(row) if row else None
@@ -529,9 +503,7 @@ class MemoryStore:
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 (title, description, priority, due_at, now, now),
             )
-            row = connection.execute(
-                "SELECT * FROM tasks WHERE id = ?", (cursor.lastrowid,)
-            ).fetchone()
+            row = connection.execute("SELECT * FROM tasks WHERE id = ?", (cursor.lastrowid,)).fetchone()
         return dict(row)
 
     def update_task(
@@ -545,9 +517,7 @@ class MemoryStore:
         clear_due_at: bool = False,
     ) -> dict[str, Any] | None:
         with self.connect() as connection:
-            existing = connection.execute(
-                "SELECT * FROM tasks WHERE id = ?", (task_id,)
-            ).fetchone()
+            existing = connection.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
             if existing is None:
                 return None
             if clear_due_at:
@@ -583,9 +553,7 @@ class MemoryStore:
                 "completed = ?, completed_at = ?, updated_at = ? WHERE id = ?",
                 values,
             )
-            row = connection.execute(
-                "SELECT * FROM tasks WHERE id = ?", (task_id,)
-            ).fetchone()
+            row = connection.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
         return dict(row)
 
     def delete_task(self, task_id: int) -> bool:
@@ -613,9 +581,7 @@ class MemoryStore:
         ).fetchone()
         if row is None:
             now = _now()
-            connection.execute(
-                "INSERT INTO gamification(id, updated_at) VALUES (1, ?)", (now,)
-            )
+            connection.execute("INSERT INTO gamification(id, updated_at) VALUES (1, ?)", (now,))
             return {"xp": 0, "valid_streak_dates": [], "achievements": []}
         return {
             "xp": row["xp"],
@@ -706,9 +672,7 @@ class MemoryStore:
         daily_goal: int | None = None,
     ) -> dict[str, Any] | None:
         with self.connect() as connection:
-            existing = connection.execute(
-                "SELECT * FROM habits WHERE id = ?", (habit_id,)
-            ).fetchone()
+            existing = connection.execute("SELECT * FROM habits WHERE id = ?", (habit_id,)).fetchone()
             if existing is None:
                 return None
             next_name = name.strip() if name is not None else existing["name"]
@@ -718,20 +682,17 @@ class MemoryStore:
                 raise ValueError("Habit name must contain 1-200 characters.")
             if not next_icon:
                 raise ValueError("Habit icon cannot be empty.")
-            if (
-                not isinstance(next_goal, int)
-                or isinstance(next_goal, bool)
-                or next_goal < 1
-            ):
+            if not isinstance(next_goal, int) or isinstance(next_goal, bool) or next_goal < 1:
                 raise ValueError("daily_goal must be a positive integer.")
             connection.execute(
-                "UPDATE habits SET name = ?, icon = ?, daily_goal = ?, updated_at = ? "
-                "WHERE id = ?",
+                "UPDATE habits SET name = ?, icon = ?, daily_goal = ?, updated_at = ? WHERE id = ?",
                 (next_name, next_icon, next_goal, _now(), habit_id),
             )
         return next(habit for habit in self.list_habits() if habit["id"] == habit_id)
 
-    def set_habit_completion(self, habit_id: int, completion_date: str, completed: bool) -> dict[str, Any] | None:
+    def set_habit_completion(
+        self, habit_id: int, completion_date: str, completed: bool
+    ) -> dict[str, Any] | None:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", completion_date):
             raise ValueError("completion_date must use YYYY-MM-DD format.")
         with self.connect() as connection:
@@ -797,21 +758,15 @@ class MemoryStore:
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 (reminder_id, text, run_at.strip(), recurrence, chat_id, _now()),
             )
-            row = connection.execute(
-                "SELECT * FROM reminders WHERE id = ?", (reminder_id,)
-            ).fetchone()
+            row = connection.execute("SELECT * FROM reminders WHERE id = ?", (reminder_id,)).fetchone()
         return dict(row)
 
     def get_reminder(self, reminder_id: str) -> dict[str, Any] | None:
         with self.connect() as connection:
-            row = connection.execute(
-                "SELECT * FROM reminders WHERE id = ?", (reminder_id,)
-            ).fetchone()
+            row = connection.execute("SELECT * FROM reminders WHERE id = ?", (reminder_id,)).fetchone()
         return dict(row) if row else None
 
-    def add_notification(
-        self, chat_id: str, reminder_id: str, content: str
-    ) -> dict[str, Any]:
+    def add_notification(self, chat_id: str, reminder_id: str, content: str) -> dict[str, Any]:
         created_at = _now()
         with self.connect() as connection:
             cursor = connection.execute(
@@ -827,8 +782,7 @@ class MemoryStore:
     def list_notifications(self, chat_id: str, after_id: int = 0) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(
-                "SELECT * FROM notifications WHERE chat_id = ? AND id > ? "
-                "ORDER BY id",
+                "SELECT * FROM notifications WHERE chat_id = ? AND id > ? ORDER BY id",
                 (chat_id, after_id),
             ).fetchall()
         return [dict(row) for row in rows]
@@ -836,8 +790,7 @@ class MemoryStore:
     def latest_notification_id(self, chat_id: str) -> int:
         with self.connect() as connection:
             row = connection.execute(
-                "SELECT COALESCE(MAX(id), 0) AS latest FROM notifications "
-                "WHERE chat_id = ?",
+                "SELECT COALESCE(MAX(id), 0) AS latest FROM notifications WHERE chat_id = ?",
                 (chat_id,),
             ).fetchone()
         return int(row["latest"])
@@ -865,9 +818,7 @@ class MemoryStore:
                 (reminder_id, channel_id, guild_id, user_id, now),
             )
 
-    def get_reminder_delivery_target(
-        self, reminder_id: str
-    ) -> dict[str, Any] | None:
+    def get_reminder_delivery_target(self, reminder_id: str) -> dict[str, Any] | None:
         with self.connect() as connection:
             row = connection.execute(
                 "SELECT * FROM reminder_delivery_targets WHERE reminder_id = ?",
@@ -875,13 +826,9 @@ class MemoryStore:
             ).fetchone()
         return dict(row) if row else None
 
-    def has_recent_coach_notification(
-        self, chat_id: str, minutes: int = 30
-    ) -> bool:
+    def has_recent_coach_notification(self, chat_id: str, minutes: int = 30) -> bool:
         """Return True if a task-coach notification was sent recently."""
-        cutoff = (
-            datetime.now(UTC) - timedelta(minutes=minutes)
-        ).isoformat()
+        cutoff = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
         with self.connect() as connection:
             row = connection.execute(
                 "SELECT 1 FROM notifications WHERE chat_id = ? "
@@ -890,9 +837,7 @@ class MemoryStore:
             ).fetchone()
         return row is not None
 
-    def has_recent_weekly_nudge(
-        self, chat_id: str, now: datetime | None = None, days: int = 6
-    ) -> bool:
+    def has_recent_weekly_nudge(self, chat_id: str, now: datetime | None = None, days: int = 6) -> bool:
         """Return True if a weekly learning nudge landed in the last ``days``."""
         now = now or datetime.now(UTC)
         cutoff = (now - timedelta(days=days)).isoformat()
@@ -919,23 +864,18 @@ class MemoryStore:
                     "UPDATE reminders SET active = ? WHERE id = ?",
                     (1 if active else 0, reminder_id),
                 )
-            row = connection.execute(
-                "SELECT * FROM reminders WHERE id = ?", (reminder_id,)
-            ).fetchone()
+            row = connection.execute("SELECT * FROM reminders WHERE id = ?", (reminder_id,)).fetchone()
         return dict(row) if row else None
 
     def cancel_reminder(self, reminder_id: str) -> bool:
         with self.connect() as connection:
-            result = connection.execute(
-                "UPDATE reminders SET active = 0 WHERE id = ?", (reminder_id,)
-            )
+            result = connection.execute("UPDATE reminders SET active = 0 WHERE id = ?", (reminder_id,))
         return result.rowcount > 0
 
     def list_memories(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(
-                "SELECT id, content, created_at, updated_at FROM memories "
-                "ORDER BY updated_at DESC"
+                "SELECT id, content, created_at, updated_at FROM memories ORDER BY updated_at DESC"
             ).fetchall()
         return [dict(row) for row in rows]
 
@@ -950,8 +890,7 @@ class MemoryStore:
         with self.connect() as connection:
             try:
                 cursor = connection.execute(
-                    "INSERT INTO memories(content, embedding, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?)",
+                    "INSERT INTO memories(content, embedding, created_at, updated_at) VALUES (?, ?, ?, ?)",
                     (content, serialized, now, now),
                 )
             except sqlite3.IntegrityError as error:
@@ -966,8 +905,7 @@ class MemoryStore:
         embedding = self.embed(content)
         with self.connect() as connection:
             result = connection.execute(
-                "UPDATE memories SET content = ?, embedding = ?, updated_at = ? "
-                "WHERE id = ?",
+                "UPDATE memories SET content = ?, embedding = ?, updated_at = ? WHERE id = ?",
                 (content, json.dumps(embedding) if embedding is not None else None, now, memory_id),
             )
             if not result.rowcount:
@@ -980,9 +918,7 @@ class MemoryStore:
 
     def delete_memory(self, memory_id: int) -> bool:
         with self.connect() as connection:
-            result = connection.execute(
-                "DELETE FROM memories WHERE id = ?", (memory_id,)
-            )
+            result = connection.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
         return result.rowcount > 0
 
     def search_memories(self, query: str, limit: int = MAX_RETRIEVED_MEMORIES) -> list[dict[str, Any]]:
@@ -1017,20 +953,150 @@ class MemoryStore:
 
         # Hybrid lexical + stemmed + typo-tolerant + semantic-concept fallback across ALL memories
         stop_words = {
-            "what", "which", "who", "whom", "whose", "where", "when", "why", "how",
-            "is", "are", "was", "were", "be", "been", "being", "do", "does", "did",
-            "have", "has", "had", "the", "a", "an", "of", "to", "in", "on", "for",
-            "with", "about", "from", "by", "at", "as", "into", "my", "me", "i",
-            "you", "your", "kind", "type", "tell", "know", "saved", "remember",
+            "what",
+            "which",
+            "who",
+            "whom",
+            "whose",
+            "where",
+            "when",
+            "why",
+            "how",
+            "is",
+            "are",
+            "was",
+            "were",
+            "be",
+            "been",
+            "being",
+            "do",
+            "does",
+            "did",
+            "have",
+            "has",
+            "had",
+            "the",
+            "a",
+            "an",
+            "of",
+            "to",
+            "in",
+            "on",
+            "for",
+            "with",
+            "about",
+            "from",
+            "by",
+            "at",
+            "as",
+            "into",
+            "my",
+            "me",
+            "i",
+            "you",
+            "your",
+            "kind",
+            "type",
+            "tell",
+            "know",
+            "saved",
+            "remember",
         }
         concept_groups = [
-            {"food", "dish", "dishes", "meal", "meals", "eat", "eating", "cuisine", "snack", "breakfast", "lunch", "dinner", "biryani", "chicken", "spicy", "restaurant"},
-            {"like", "likes", "love", "loves", "favorite", "favourite", "prefer", "prefers", "enjoy", "enjoys", "fond"},
-            {"laptop", "pc", "computer", "hardware", "specs", "gpu", "cpu", "ram", "asus", "tuf", "ryzen", "rtx", "machine"},
-            {"skill", "skills", "tech", "stack", "programming", "language", "languages", "framework", "frameworks", "code", "coding", "developer", "react", "python", "javascript", "cpp", "dsa", "java"},
+            {
+                "food",
+                "dish",
+                "dishes",
+                "meal",
+                "meals",
+                "eat",
+                "eating",
+                "cuisine",
+                "snack",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "biryani",
+                "chicken",
+                "spicy",
+                "restaurant",
+            },
+            {
+                "like",
+                "likes",
+                "love",
+                "loves",
+                "favorite",
+                "favourite",
+                "prefer",
+                "prefers",
+                "enjoy",
+                "enjoys",
+                "fond",
+            },
+            {
+                "laptop",
+                "pc",
+                "computer",
+                "hardware",
+                "specs",
+                "gpu",
+                "cpu",
+                "ram",
+                "asus",
+                "tuf",
+                "ryzen",
+                "rtx",
+                "machine",
+            },
+            {
+                "skill",
+                "skills",
+                "tech",
+                "stack",
+                "programming",
+                "language",
+                "languages",
+                "framework",
+                "frameworks",
+                "code",
+                "coding",
+                "developer",
+                "react",
+                "python",
+                "javascript",
+                "cpp",
+                "dsa",
+                "java",
+            },
             {"startup", "business", "company", "venture", "lighthouse", "client", "clients"},
-            {"project", "projects", "app", "apps", "application", "applications", "built", "building", "developing", "kage", "orbit"},
-            {"study", "studies", "education", "college", "diploma", "degree", "student", "course", "branch", "learn", "exam", "interview"},
+            {
+                "project",
+                "projects",
+                "app",
+                "apps",
+                "application",
+                "applications",
+                "built",
+                "building",
+                "developing",
+                "kage",
+                "orbit",
+            },
+            {
+                "study",
+                "studies",
+                "education",
+                "college",
+                "diploma",
+                "degree",
+                "student",
+                "course",
+                "branch",
+                "learn",
+                "exam",
+                "interview",
+            },
             {"goal", "goals", "aim", "ambition", "future", "career", "plan"},
             {"name", "called", "identity", "who"},
             {"email", "mail", "gmail", "inbox"},
@@ -1075,6 +1141,7 @@ class MemoryStore:
         except Exception:
             try:
                 from rapidfuzz import fuzz as _rf_fuzz
+
                 _mem_sim = _rf_fuzz.ratio
             except Exception:
                 _mem_sim = None
@@ -1117,6 +1184,7 @@ class MemoryStore:
         # 1. Try in-process model registry first (fast, no Ollama VRAM swap)
         try:
             from runtime.models import REGISTRY
+
             if REGISTRY.is_ready("embedder"):
                 self._embedder = REGISTRY.get("embedder")
                 return self._embedder.encode(text, normalize_embeddings=True).tolist()
@@ -1125,12 +1193,15 @@ class MemoryStore:
 
         # 2. Optional Ollama embedding endpoint (only if explicitly enabled via AI_OLLAMA_EMBEDDINGS=1
         # to prevent unloading/swapping the main chat LLM on single-GPU machines)
-        if os.environ.get("AI_OLLAMA_EMBEDDINGS", "0") == "1" and not getattr(self, "_ollama_embed_failed", False):
+        if os.environ.get("AI_OLLAMA_EMBEDDINGS", "0") == "1" and not getattr(
+            self, "_ollama_embed_failed", False
+        ):
             try:
                 ollama_url = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
                 embed_model = os.environ.get("OLLAMA_EMBED_MODEL", "nomic-embed-text").strip()
                 payload = json.dumps({"model": embed_model, "prompt": text}).encode("utf-8")
                 import urllib.request
+
                 req = urllib.request.Request(
                     f"{ollama_url}/api/embeddings",
                     data=payload,
@@ -1164,9 +1235,7 @@ class MemoryStore:
             try:
                 if tokenizer is None:
                     raise TypeError("Tokenizer not loaded")
-                encoded = tokenizer.apply_chat_template(
-                    trial, tokenize=True, add_generation_prompt=True
-                )
+                encoded = tokenizer.apply_chat_template(trial, tokenize=True, add_generation_prompt=True)
                 if isinstance(encoded, dict) or hasattr(encoded, "input_ids"):
                     ids = encoded["input_ids"]
                     token_count = len(ids[0]) if ids and isinstance(ids[0], list) else len(ids)
@@ -1243,13 +1312,38 @@ class MemoryStore:
         "sun": "Sun",
     }
     _WEEKDAY_ALIASES: ClassVar[dict[str, str]] = {
-        "m": "mon", "mon": "mon", "monday": "mon", "mondays": "mon",
-        "tu": "tue", "tue": "tue", "tues": "tue", "tuesday": "tue", "tuesdays": "tue",
-        "w": "wed", "wed": "wed", "weds": "wed", "wednesday": "wed", "wednesdays": "wed",
-        "th": "thu", "thu": "thu", "thur": "thu", "thurs": "thu", "thursday": "thu", "thursdays": "thu",
-        "f": "fri", "fri": "fri", "friday": "fri", "fridays": "fri",
-        "sa": "sat", "sat": "sat", "saturday": "sat", "saturdays": "sat",
-        "su": "sun", "sun": "sun", "sunday": "sun", "sundays": "sun",
+        "m": "mon",
+        "mon": "mon",
+        "monday": "mon",
+        "mondays": "mon",
+        "tu": "tue",
+        "tue": "tue",
+        "tues": "tue",
+        "tuesday": "tue",
+        "tuesdays": "tue",
+        "w": "wed",
+        "wed": "wed",
+        "weds": "wed",
+        "wednesday": "wed",
+        "wednesdays": "wed",
+        "th": "thu",
+        "thu": "thu",
+        "thur": "thu",
+        "thurs": "thu",
+        "thursday": "thu",
+        "thursdays": "thu",
+        "f": "fri",
+        "fri": "fri",
+        "friday": "fri",
+        "fridays": "fri",
+        "sa": "sat",
+        "sat": "sat",
+        "saturday": "sat",
+        "saturdays": "sat",
+        "su": "sun",
+        "sun": "sun",
+        "sunday": "sun",
+        "sundays": "sun",
     }
 
     @classmethod
@@ -1488,11 +1582,17 @@ class MemoryStore:
             cur = connection.execute(
                 "INSERT INTO routines(name, description, icon, active, created_at, updated_at) "
                 "VALUES (?, ?, ?, 1, ?, ?)",
-                (clean_name, str(description or "").strip()[:400], str(icon or "CalendarClock").strip() or "CalendarClock", now, now),
+                (
+                    clean_name,
+                    str(description or "").strip()[:400],
+                    str(icon or "CalendarClock").strip() or "CalendarClock",
+                    now,
+                    now,
+                ),
             )
             routine_id = int(cur.lastrowid)
 
-        for step_spec in (steps or []):
+        for step_spec in steps or []:
             if not isinstance(step_spec, dict) or not str(step_spec.get("title") or "").strip():
                 continue
             self.add_routine_step(
@@ -1652,10 +1752,18 @@ class MemoryStore:
         if not new_title or len(new_title) > 160:
             raise ValueError("Step title must contain 1-160 characters.")
         new_notes = str(notes).strip()[:400] if notes is not None else existing["notes"]
-        new_time = self.normalize_time_of_day(time_of_day) if time_of_day is not None else existing["time_of_day"]
-        new_days = self.normalize_days_of_week(days_of_week) if days_of_week is not None else existing["days_of_week"]
+        new_time = (
+            self.normalize_time_of_day(time_of_day) if time_of_day is not None else existing["time_of_day"]
+        )
+        new_days = (
+            self.normalize_days_of_week(days_of_week)
+            if days_of_week is not None
+            else existing["days_of_week"]
+        )
         new_interval = max(1, int(interval_days)) if interval_days is not None else existing["interval_days"]
-        new_sched = str(schedule_type).strip().lower() if schedule_type is not None else existing["schedule_type"]
+        new_sched = (
+            str(schedule_type).strip().lower() if schedule_type is not None else existing["schedule_type"]
+        )
         if new_sched not in ("daily", "weekdays", "interval"):
             raise ValueError("schedule_type must be 'daily', 'weekdays', or 'interval'.")
         if new_sched == "weekdays" and not new_days:
@@ -1694,7 +1802,9 @@ class MemoryStore:
             cur = connection.execute("DELETE FROM routine_steps WHERE id = ?", (step_id,))
         return cur.rowcount > 0
 
-    def list_all_routine_steps(self, active_only: bool = True, target_date: str | None = None) -> list[dict[str, Any]]:
+    def list_all_routine_steps(
+        self, active_only: bool = True, target_date: str | None = None
+    ) -> list[dict[str, Any]]:
         steps: list[dict[str, Any]] = []
         for routine in self.list_routines(include_inactive=not active_only, target_date=target_date):
             for step in routine["steps"]:
@@ -1706,7 +1816,8 @@ class MemoryStore:
 
     def list_today_routine_steps(self, target_date: str | None = None) -> list[dict[str, Any]]:
         return [
-            s for s in self.list_all_routine_steps(active_only=True, target_date=target_date)
+            s
+            for s in self.list_all_routine_steps(active_only=True, target_date=target_date)
             if s["due_today"]
         ]
 
@@ -1738,5 +1849,3 @@ class MemoryStore:
                 if cur.rowcount > 0:
                     self._refresh_gamification(connection, -HABIT_COMPLETION_XP)
         return self.get_routine_step(step_id, target_date=target_iso)
-
-

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 def test_reminder_delivery_target_storage_in_memory_store(tmp_path):
     from memory import MemoryStore
+
     db_file = tmp_path / "test_reminders.db"
     store = MemoryStore(db_file)
 
@@ -77,7 +78,9 @@ def test_server_channel_reminder_delivery_routes_to_channel():
                             bot.last_notification_id = saved_ids
 
                         # Server channel MUST receive the message mentioning the user
-                        mock_channel.send.assert_called_once_with("<@9999> Just a nudge: sleep. It's 10:08 PM right now.")
+                        mock_channel.send.assert_called_once_with(
+                            "<@9999> Just a nudge: sleep. It's 10:08 PM right now."
+                        )
                         # send_dm MUST NOT have been called
                         bot.send_dm.assert_not_called()
 
@@ -135,6 +138,7 @@ def test_dm_reminder_delivery_routes_to_dm():
 
 def test_discord_server_text_message_works():
     """Verify that messages in server text channels work normally as text prompts."""
+
     async def _test():
         import discord_bot
 
@@ -154,6 +158,7 @@ def test_discord_server_text_message_works():
 
 def test_respond_to_prompt_sends_text_reply():
     """Verify that a prompt reply delivers text reply directly without voice."""
+
     async def _test():
         import discord
 
@@ -178,7 +183,10 @@ def test_respond_to_prompt_sends_text_reply():
             with patch("app.memory_store.get_or_create_external_chat", return_value={"id": "chat-text-1"}):
                 with patch("app.memory_store.list_reminders", return_value=[]):
                     with patch("app.confirmation_mgr.check_and_handle", return_value=(False, None, None)):
-                        with patch("app._handle_local_command", return_value=("I am S.P.I.D.E.Y., standing by.", "local")):
+                        with patch(
+                            "app._handle_local_command",
+                            return_value=("I am S.P.I.D.E.Y., standing by.", "local"),
+                        ):
                             with patch("app.memory_store.add_message"):
                                 reply = await discord_bot.bot.respond_to_prompt(mock_msg, "who are you")
 
@@ -190,6 +198,7 @@ def test_respond_to_prompt_sends_text_reply():
 
 def test_proactive_recommendation_routes_to_server_channel_and_speaks_in_voice_call():
     """Proactive check-ins (target=None) route to the server channel and speak aloud if in a voice call."""
+
     async def _test():
         import discord
 
@@ -323,5 +332,3 @@ def test_discord_manual_reset_command_clears_chat_context(temp_db, monkeypatch):
     assert temp_db.get_messages(cid) == []
     ctx.reply.assert_awaited_once()
     assert "Cleared your Discord chat context (2 message(s) removed)" in ctx.reply.call_args[0][0]
-
-

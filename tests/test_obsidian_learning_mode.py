@@ -127,7 +127,7 @@ def test_learning_mode_on_off_lifecycle_and_xp(temp_db, tmp_path):
 
     # Pre-existing file BEFORE Learning Mode turns ON
     (code_dir / "hello.cpp").write_text(
-        "#include <iostream>\nint main() { std::cout << \"hi\\n\"; std::cout << \"bye\\n\"; return 0; }\n",
+        '#include <iostream>\nint main() { std::cout << "hi\\n"; std::cout << "bye\\n"; return 0; }\n',
         encoding="utf-8",
     )
     code_rag.sync_roadmap_folder(rm_id)
@@ -159,7 +159,9 @@ def test_learning_mode_on_off_lifecycle_and_xp(temp_db, tmp_path):
     stopped = learning_mode.stop_learning_mode(
         generate_notes=True,
         use_ai=True,
-        llm_fn=lambda _s, _u: "## AI Study Notes (from your code)\n- Practiced recursive `factorial` in `functions_practice.cpp`.",
+        llm_fn=lambda _s, _u: (
+            "## AI Study Notes (from your code)\n- Practiced recursive `factorial` in `functions_practice.cpp`."
+        ),
     )
     assert stopped["active"] is False
     assert stopped["was_active"] is True

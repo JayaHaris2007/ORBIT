@@ -110,6 +110,7 @@ def test_2_api_reminders_crud(monkeypatch, temp_db):
 
 def test_3_process_agent_turn_single_source_of_truth(monkeypatch, temp_db):
     """3. process_agent_turn creates reminder in MemoryStore and persists messages in MemoryStore."""
+
     async def _run_turn():
         return await app.process_agent_turn("remind me to call John at 4pm", session_id="test-session")
 
@@ -250,9 +251,7 @@ def test_7_token_guard_and_websocket_auth(monkeypatch):
         assert msg["type"] == "connected"
 
     # WebSocket with Sec-WebSocket-Protocol subprotocol token connects without URL query leakage
-    with client.websocket_connect(
-        "/ws", subprotocols=["orbit-v1", "orbit-token.secure-token-12345"]
-    ) as ws:
+    with client.websocket_connect("/ws", subprotocols=["orbit-v1", "orbit-token.secure-token-12345"]) as ws:
         msg = ws.receive_json()
         assert msg["type"] == "connected"
 

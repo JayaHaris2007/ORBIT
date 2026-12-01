@@ -25,20 +25,15 @@ def client(tmp_path):
 def _task_id(db_file, title="Study Java"):
     with sqlite3.connect(db_file) as connection:
         connection.execute(
-            "INSERT INTO tasks (title, priority, created_at, updated_at) "
-            "VALUES (?, 'medium', 'now', 'now')",
+            "INSERT INTO tasks (title, priority, created_at, updated_at) VALUES (?, 'medium', 'now', 'now')",
             (title,),
         )
-        return connection.execute(
-            "SELECT id FROM tasks WHERE title = ?", (title,)
-        ).fetchone()[0]
+        return connection.execute("SELECT id FROM tasks WHERE title = ?", (title,)).fetchone()[0]
 
 
 def _topic_id(db_file, name="Java Basics"):
     with sqlite3.connect(db_file) as connection:
-        return connection.execute(
-            "SELECT id FROM topics WHERE name = ? LIMIT 1", (name,)
-        ).fetchone()[0]
+        return connection.execute("SELECT id FROM topics WHERE name = ? LIMIT 1", (name,)).fetchone()[0]
 
 
 def test_list_roadmaps_has_progress(client):
@@ -68,15 +63,11 @@ def test_roadmap_crud(client):
     )
     assert duplicate.status_code == 400
 
-    renamed = http.patch(
-        f"/api/learning/roadmaps/{roadmap_id}", json={"name": "Game Dev Pro"}
-    )
+    renamed = http.patch(f"/api/learning/roadmaps/{roadmap_id}", json={"name": "Game Dev Pro"})
     assert renamed.status_code == 200
     assert renamed.json()["name"] == "Game Dev Pro"
 
-    clash = http.patch(
-        f"/api/learning/roadmaps/{roadmap_id}", json={"name": "DBMS"}
-    )
+    clash = http.patch(f"/api/learning/roadmaps/{roadmap_id}", json={"name": "DBMS"})
     assert clash.status_code == 400
 
     missing = http.patch("/api/learning/roadmaps/9999", json={"name": "X"})
@@ -116,27 +107,18 @@ def test_topic_crud_and_status_activity(client):
     assert created.status_code == 200
     topic_id = created.json()["id"]
 
-    duplicate = http.post(
-        "/api/learning/topics", json={"roadmap_id": 1, "name": "System Design"}
-    )
+    duplicate = http.post("/api/learning/topics", json={"roadmap_id": 1, "name": "System Design"})
     assert duplicate.status_code == 400
 
-    invalid_status = http.patch(
-        f"/api/learning/topics/{topic_id}", json={"status": "not-a-status"}
-    )
+    invalid_status = http.patch(f"/api/learning/topics/{topic_id}", json={"status": "not-a-status"})
     assert invalid_status.status_code == 422
 
-    started = http.patch(
-        f"/api/learning/topics/{topic_id}", json={"status": "learning"}
-    )
+    started = http.patch(f"/api/learning/topics/{topic_id}", json={"status": "learning"})
     assert started.status_code == 200
     assert started.json()["status"] == "learning"
 
     activity = http.get("/api/learning/activity").json()["activities"]
-    assert any(
-        item["topic_id"] == topic_id and item["kind"] == "started"
-        for item in activity
-    )
+    assert any(item["topic_id"] == topic_id and item["kind"] == "started" for item in activity)
 
     http.delete(f"/api/learning/topics/{topic_id}")
     assert http.get(f"/api/learning/topics/{topic_id}/links").status_code == 404
@@ -170,16 +152,12 @@ def test_progress_numbers(client):
     http, _ = client
     topics = http.get("/api/learning/roadmaps/1").json()["topics"]
     for topic in topics[:2]:
-        http.patch(
-            f"/api/learning/topics/{topic['id']}", json={"status": "completed"}
-        )
+        http.patch(f"/api/learning/topics/{topic['id']}", json={"status": "completed"})
     progress = http.get("/api/learning/progress").json()
     assert progress["topic_count"] == 50
     assert progress["completed_topics"] == 2
     assert progress["completion_percent"] == 4
-    java = next(
-        item for item in progress["per_roadmap"] if item["roadmap_name"] == "Java & DSA"
-    )
+    java = next(item for item in progress["per_roadmap"] if item["roadmap_name"] == "Java & DSA")
     assert java["completed"] == 2
     assert java["total"] == 18
     assert java["percent"] == 11
@@ -220,17 +198,12 @@ def test_link_confirm_change_and_reject(client):
     assert len(suggested) == 1
     link_id = suggested[0]["id"]
 
-    confirmed = http.patch(
-        f"/api/learning/links/{link_id}", json={"state": "confirmed"}
-    )
+    confirmed = http.patch(f"/api/learning/links/{link_id}", json={"state": "confirmed"})
     assert confirmed.status_code == 200
     assert confirmed.json()["state"] == "confirmed"
 
     activity = http.get("/api/learning/activity").json()["activities"]
-    assert any(
-        item["topic_id"] == topic_id and item["kind"] == "planned"
-        for item in activity
-    )
+    assert any(item["topic_id"] == topic_id and item["kind"] == "planned" for item in activity)
 
     changed = http.patch(
         f"/api/learning/links/{link_id}",
@@ -239,9 +212,7 @@ def test_link_confirm_change_and_reject(client):
     assert changed.json()["topic_id"] == other_topic_id
     assert changed.json()["source"] == "manual"
 
-    rejected = http.patch(
-        f"/api/learning/links/{link_id}", json={"state": "rejected"}
-    )
+    rejected = http.patch(f"/api/learning/links/{link_id}", json={"state": "rejected"})
     assert rejected.json()["state"] == "rejected"
     assert http.get("/api/learning/links?state=suggested").json()["links"] == []
 
@@ -256,9 +227,7 @@ def test_activity_limit_newest_first(client):
     http, _ = client
     topics = http.get("/api/learning/roadmaps/1").json()["topics"]
     for topic in topics[:3]:
-        http.patch(
-            f"/api/learning/topics/{topic['id']}", json={"status": "learning"}
-        )
+        http.patch(f"/api/learning/topics/{topic['id']}", json={"status": "learning"})
     activity = http.get("/api/learning/activity?limit=2").json()["activities"]
     assert len(activity) == 2
     assert activity[0]["id"] > activity[1]["id"]
@@ -291,9 +260,7 @@ def test_edits_persist_across_a_fresh_connection(client):
     topic_id = _topic_id(db_file, "Java Basics")
 
     # Edit made through one connection...
-    started = http.patch(
-        f"/api/learning/topics/{topic_id}", json={"status": "learning"}
-    )
+    started = http.patch(f"/api/learning/topics/{topic_id}", json={"status": "learning"})
     assert started.status_code == 200
     assert started.json()["status"] == "learning"
 

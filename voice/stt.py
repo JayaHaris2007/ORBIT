@@ -40,6 +40,7 @@ def list_available_engines() -> dict[str, list[str]]:
     """Inspect SpeechRecognition to find installed recognizers."""
     try:
         import speech_recognition as sr
+
         methods = [n for n in dir(sr.Recognizer) if n.startswith("recognize_")]
         clean_names = [m.replace("recognize_", "") for m in methods]
         offline = [n for n in clean_names if n in OFFLINE_ENGINES]
@@ -93,7 +94,9 @@ class STT:
                     return recognizer.recognize_whisper(
                         audio, model=self.model, language=self.language
                     ).strip()
-                log.info("Local whisper package not installed; falling back to SpeechRecognition Google recognizer.")
+                log.info(
+                    "Local whisper package not installed; falling back to SpeechRecognition Google recognizer."
+                )
                 return recognizer.recognize_google(audio, language=self.language).strip()
 
             if self.engine == "google":

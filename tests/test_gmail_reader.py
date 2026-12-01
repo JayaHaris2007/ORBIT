@@ -87,7 +87,11 @@ def test_email_command_routes_and_ignores_send_requests(monkeypatch):
 
     # Writing/sending or creating tasks about email must NOT trigger the inbox reader
     chat_id = app.memory_store.create_chat()["id"]
-    for phrase in ("send an email to my manager", "add task reply to emails", "remind me to check email at 5pm"):
+    for phrase in (
+        "send an email to my manager",
+        "add task reply to emails",
+        "remind me to check email at 5pm",
+    ):
         res = app._handle_local_command(phrase, chat_id)
         assert res is None or res[1] != "local-email", phrase
 

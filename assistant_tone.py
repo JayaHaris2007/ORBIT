@@ -106,11 +106,12 @@ def reminder_scheduled(
 ) -> str:
     when = humanize_when(run_at)
     if recurrence:
-        return _pick([
-            f"Done — I'll remind you about **{text}** {when}, and keep it going "
-            f"{recurrence}.",
-            f"Got it. **{text}** {when}, repeating {recurrence}.",
-        ])
+        return _pick(
+            [
+                f"Done — I'll remind you about **{text}** {when}, and keep it going {recurrence}.",
+                f"Got it. **{text}** {when}, repeating {recurrence}.",
+            ]
+        )
     options = [
         f"Done — I'll remind you about **{text}** {when}.",
         f"Okay, that's set: **{text}**, {when}.",
@@ -123,45 +124,47 @@ def reminder_scheduled(
 
 def reminder_moved(text: str, run_at: str | datetime | None, *, name: str = "") -> str:
     when = humanize_when(run_at)
-    return _pick([
-        f"Moved **{text}** to {when}.",
-        f"Done — **{text}** now comes up {when}.",
-        f"Okay, **{text}** is pushed to {when}.",
-    ])
+    return _pick(
+        [
+            f"Moved **{text}** to {when}.",
+            f"Done — **{text}** now comes up {when}.",
+            f"Okay, **{text}** is pushed to {when}.",
+        ]
+    )
 
 
 def reminder_cancelled(text: str, *, name: str = "") -> str:
-    return _pick([
-        f"Cancelled — I won't bring up **{text}** anymore.",
-        f"Done, that reminder about **{text}** is gone.",
-        f"Okay, **{text}** is off my list.",
-    ])
+    return _pick(
+        [
+            f"Cancelled — I won't bring up **{text}** anymore.",
+            f"Done, that reminder about **{text}** is gone.",
+            f"Okay, **{text}** is off my list.",
+        ]
+    )
 
 
 def reminder_fired(text: str, *, now: datetime | None = None, name: str = "") -> str:
     """The notification that arrives when a reminder is due."""
     clock = _clock(_as_local(now) or datetime.now(LOCAL_TIMEZONE))
     opener = f"Hey {name}, " if name else "Hey, "
-    return _pick([
-        f"{opener}quick reminder — **{text}**.",
-        f"It's {clock}. Just a heads-up: **{text}**.",
-        f"Just a nudge: **{text}**. It's {clock} right now.",
-    ])
+    return _pick(
+        [
+            f"{opener}quick reminder — **{text}**.",
+            f"It's {clock}. Just a heads-up: **{text}**.",
+            f"Just a nudge: **{text}**. It's {clock} right now.",
+        ]
+    )
 
 
-def task_created(
-    title: str, priority: str, open_count: int, *, name: str = ""
-) -> str:
+def task_created(title: str, priority: str, open_count: int, *, name: str = "") -> str:
     options = [
         f"Added **{title}** ({priority} priority). {_open_tasks_line(open_count)}",
-        f"**{title}** is on your list — {priority} priority. "
-        f"{_open_tasks_line(open_count)}",
+        f"**{title}** is on your list — {priority} priority. {_open_tasks_line(open_count)}",
         f"Done, **{title}** is in. {_open_tasks_line(open_count)}",
     ]
     if name:
         options.append(
-            f"Nice, {name} — **{title}** is on the list ({priority} priority). "
-            f"{_open_tasks_line(open_count)}"
+            f"Nice, {name} — **{title}** is on the list ({priority} priority). {_open_tasks_line(open_count)}"
         )
     return _pick(options)
 
@@ -175,19 +178,18 @@ def task_completed(
     name: str = "",
 ) -> str:
     if remaining <= 0:
-        return _pick([
-            f"Nice — **{title}** is done, and that clears your list. Take a breath.",
-            f"**{title}** is finished and nothing else is waiting. Good place to be.",
-        ])
+        return _pick(
+            [
+                f"Nice — **{title}** is done, and that clears your list. Take a breath.",
+                f"**{title}** is finished and nothing else is waiting. Good place to be.",
+            ]
+        )
     if next_title:
         priority = " (high priority)" if next_priority == "high" else ""
         options = [
-            f"Nice — **{title}** is done. **{next_title}**{priority} is next when "
-            "you're ready.",
-            f"**{title}** is off the list. {remaining} to go — **{next_title}** is "
-            "the one I'd pick next.",
-            f"That's **{title}** finished. **{next_title}** is the next one worth "
-            "your time.",
+            f"Nice — **{title}** is done. **{next_title}**{priority} is next when you're ready.",
+            f"**{title}** is off the list. {remaining} to go — **{next_title}** is the one I'd pick next.",
+            f"That's **{title}** finished. **{next_title}** is the next one worth your time.",
         ]
         if name:
             options.append(
@@ -206,72 +208,89 @@ def task_completed(
 
 
 def task_reopened(title: str, *, name: str = "") -> str:
-    return _pick([
-        f"Okay, **{title}** is back on your list.",
-        f"Reopened **{title}** — it's waiting for you again.",
-    ])
+    return _pick(
+        [
+            f"Okay, **{title}** is back on your list.",
+            f"Reopened **{title}** — it's waiting for you again.",
+        ]
+    )
 
 
 def task_deleted(title: str, remaining: int) -> str:
-    return _pick([
-        f"Dropped **{title}**. {_open_tasks_line(remaining)}",
-        f"**{title}** is gone. {_open_tasks_line(remaining)}",
-    ])
+    return _pick(
+        [
+            f"Dropped **{title}**. {_open_tasks_line(remaining)}",
+            f"**{title}** is gone. {_open_tasks_line(remaining)}",
+        ]
+    )
 
 
 def task_priority(title: str, priority: str) -> str:
     if priority == "high":
-        return _pick([
-            f"**{title}** is high priority now — I'll treat it as the important one.",
-            f"Bumped **{title}** up to high priority.",
-        ])
-    return _pick([
-        f"**{title}** is {priority} priority now.",
-        f"Changed — **{title}** sits at {priority} priority.",
-    ])
+        return _pick(
+            [
+                f"**{title}** is high priority now — I'll treat it as the important one.",
+                f"Bumped **{title}** up to high priority.",
+            ]
+        )
+    return _pick(
+        [
+            f"**{title}** is {priority} priority now.",
+            f"Changed — **{title}** sits at {priority} priority.",
+        ]
+    )
 
 
 def task_due(title: str, due_at: str | datetime | None) -> str:
-    return _pick([
-        f"Got it — **{title}** is due {humanize_when(due_at)}.",
-        f"**{title}** now falls due {humanize_when(due_at)}.",
-    ])
+    return _pick(
+        [
+            f"Got it — **{title}** is due {humanize_when(due_at)}.",
+            f"**{title}** now falls due {humanize_when(due_at)}.",
+        ]
+    )
 
 
 def task_renamed(title: str) -> str:
-    return _pick([
-        f"Renamed it to **{title}**.",
-        f"Done — the task is called **{title}** now.",
-    ])
+    return _pick(
+        [
+            f"Renamed it to **{title}**.",
+            f"Done — the task is called **{title}** now.",
+        ]
+    )
 
 
 def habit_created(name: str, total: int) -> str:
     if total <= 1:
-        return _pick([
-            f"**{name}** is on your habit list — first one, and I'll start the "
-            "streak today.",
-            f"Got it, **{name}** is in. Check it off once today and the streak begins.",
-        ])
-    return _pick([
-        f"**{name}** is on your habit list. That's {total} habits I'm tracking for you.",
-        f"Got it — **{name}** is added. You've got {total} habits going now.",
-        f"**{name}** is in. {total} habits on the list, I'll keep the streak for you.",
-    ])
+        return _pick(
+            [
+                f"**{name}** is on your habit list — first one, and I'll start the streak today.",
+                f"Got it, **{name}** is in. Check it off once today and the streak begins.",
+            ]
+        )
+    return _pick(
+        [
+            f"**{name}** is on your habit list. That's {total} habits I'm tracking for you.",
+            f"Got it — **{name}** is added. You've got {total} habits going now.",
+            f"**{name}** is in. {total} habits on the list, I'll keep the streak for you.",
+        ]
+    )
 
 
-def habit_completed(
-    name: str, streak: int, *, pending: Sequence[str] = (), person: str = ""
-) -> str:
+def habit_completed(name: str, streak: int, *, pending: Sequence[str] = (), person: str = "") -> str:
     if streak <= 1:
-        base = _pick([
-            f"**{name}** is checked off — day one of the streak.",
-            f"First check-off for **{name}**. The streak starts now.",
-        ])
+        base = _pick(
+            [
+                f"**{name}** is checked off — day one of the streak.",
+                f"First check-off for **{name}**. The streak starts now.",
+            ]
+        )
     elif streak % 7 == 0:
-        base = _pick([
-            f"**{name}** is done — that's a {streak}-day streak. A full week, nicely held.",
-            f"{streak} days straight on **{name}**. That's the habit sticking.",
-        ])
+        base = _pick(
+            [
+                f"**{name}** is done — that's a {streak}-day streak. A full week, nicely held.",
+                f"{streak} days straight on **{name}**. That's the habit sticking.",
+            ]
+        )
     else:
         options = [
             f"**{name}** is checked off for today. {streak} days in a row now.",
@@ -279,47 +298,46 @@ def habit_completed(
             f"**{name}** is done. {streak} days running.",
         ]
         if person:
-            options.append(
-                f"Nice one, {person} — **{name}** is done. {streak} days in a row."
-            )
+            options.append(f"Nice one, {person} — **{name}** is done. {streak} days in a row.")
         base = _pick(options)
 
     if not pending:
         return f"{base} {_pick(['That clears every habit for today.', 'And that is the whole habit list done for today.'])}"
     if len(pending) == 1:
-        return (
-            f"{base} "
-            + _pick([
+        return f"{base} " + _pick(
+            [
                 f"**{pending[0]}** is still open if you want to keep going.",
                 f"Only **{pending[0]}** left today — want to finish the set?",
-            ])
+            ]
         )
     if len(pending) == 2:
-        return (
-            f"{base} "
-            + _pick([
+        return f"{base} " + _pick(
+            [
                 f"**{pending[0]}** and **{pending[1]}** are still open today.",
                 f"Two habits left: **{pending[0]}** and **{pending[1]}**.",
-            ])
+            ]
         )
-    return (
-        f"{base} "
-        + _pick([
+    return f"{base} " + _pick(
+        [
             f"You've still got **{pending[0]}** and {len(pending) - 1} more today.",
             f"**{pending[0]}** is next if you're on a roll — {len(pending)} habits left.",
-        ])
+        ]
     )
 
 
 def habit_renamed(name: str) -> str:
-    return _pick([
-        f"Renamed the habit to **{name}**.",
-        f"Done — it's **{name}** now.",
-    ])
+    return _pick(
+        [
+            f"Renamed the habit to **{name}**.",
+            f"Done — it's **{name}** now.",
+        ]
+    )
 
 
 def habit_deleted(name: str) -> str:
-    return _pick([
-        f"Removed **{name}** from your habits.",
-        f"Okay, **{name}** is off the habit list.",
-    ])
+    return _pick(
+        [
+            f"Removed **{name}** from your habits.",
+            f"Okay, **{name}** is off the habit list.",
+        ]
+    )

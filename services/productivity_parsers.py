@@ -55,7 +55,6 @@ def _normalize_command(prompt: str) -> str:
     return normalized.strip()
 
 
-
 _WEB_SEARCH_PATTERN = re.compile(
     r"^(?:web\s*search|search\s+(?:the\s+)?(?:web|internet|online)"
     r"|(?:google|bing|duckduckgo)|browse\s+(?:the\s+)?(?:web|internet))"
@@ -138,8 +137,7 @@ def _web_search_reply(query: str) -> tuple[str, str]:
     except _app().SearchFailed as error:
         logging.getLogger("orbit007").warning("Web search failed for %r: %s", query, error)
         return (
-            "I reached for the web but the search provider didn't answer. "
-            "Give it another try in a moment.",
+            "I reached for the web but the search provider didn't answer. Give it another try in a moment.",
             "web-search-failed",
         )
     except Exception as error:
@@ -150,8 +148,7 @@ def _web_search_reply(query: str) -> tuple[str, str]:
         )
     if not sources:
         return (
-            f"I searched for **{query}** but nothing solid came back. "
-            "Want to try different wording?",
+            f"I searched for **{query}** but nothing solid came back. Want to try different wording?",
             "web-search",
         )
 
@@ -202,9 +199,7 @@ def _web_search_reply(query: str) -> tuple[str, str]:
     lines = [f"Here's what I found on **{query}**:", ""]
     for source in sources:
         snippet = _search_snippet(source.get("content", ""))
-        lines.append(
-            f"{source['id']}. [{source['title']}]({source['url']}) — {source['domain']}"
-        )
+        lines.append(f"{source['id']}. [{source['title']}]({source['url']}) — {source['domain']}")
         if snippet:
             lines.append(f"> {snippet}")
         lines.append("")
@@ -399,9 +394,7 @@ def _fuzzy_best_match(
     return scored[0][1]
 
 
-def _find_task_reference(
-    reference: str, include_completed: bool = True
-) -> dict[str, Any] | None:
+def _find_task_reference(reference: str, include_completed: bool = True) -> dict[str, Any] | None:
     """Resolve '#12', '12', or a unique (partial, tech-normalized, or fuzzy) task title."""
     cleaned = _strip_delete_filler(reference).strip("#").strip()
     if not cleaned:
@@ -417,37 +410,33 @@ def _find_task_reference(
     tech_norm = _normalize_tech_text(normalized)
 
     exact_matches = [
-        task for task in tasks
+        task
+        for task in tasks
         if task["title"].strip().lower() == normalized
         or (tech_norm and _normalize_tech_text(task["title"]) == tech_norm)
     ]
     if len(exact_matches) == 1:
         return exact_matches[0]
     partial_matches = [
-        task for task in tasks
+        task
+        for task in tasks
         if normalized in task["title"].strip().lower()
         or (tech_norm and tech_norm in _normalize_tech_text(task["title"]))
     ]
     if len(partial_matches) == 1:
         return partial_matches[0]
     if len(partial_matches) > 1:
-        raise ValueError(
-            f"More than one task matches '{reference}'. Use 'task <number>'."
-        )
+        raise ValueError(f"More than one task matches '{reference}'. Use 'task <number>'.")
     requested_words = set(tech_norm.split()) if tech_norm else set(re.findall(r"[a-z0-9]+", normalized))
     word_matches = [
-        task for task in tasks
-        if requested_words
-        and requested_words.issubset(
-            set(_normalize_tech_text(task["title"]).split())
-        )
+        task
+        for task in tasks
+        if requested_words and requested_words.issubset(set(_normalize_tech_text(task["title"]).split()))
     ]
     if len(word_matches) == 1:
         return word_matches[0]
     if len(word_matches) > 1:
-        raise ValueError(
-            f"More than one task matches '{reference}'. Use 'task <number>'."
-        )
+        raise ValueError(f"More than one task matches '{reference}'. Use 'task <number>'.")
     return _fuzzy_best_match(normalized, tasks, "title")
 
 
@@ -472,14 +461,8 @@ def _format_task_list(tasks: list[dict[str, Any]], completed: bool = False) -> s
             f"**{second['title']}** (#{second['id']}) still to do. "
             "Which one do you want to tackle first?"
         )
-    lines = "\n".join(
-        f"- #{task['id']} **{task['title']}** ({task['priority']})"
-        for task in tasks
-    )
-    return (
-        f"You've got a few tasks waiting:\n{lines}\n"
-        "Which one should we start with?"
-    )
+    lines = "\n".join(f"- #{task['id']} **{task['title']}** ({task['priority']})" for task in tasks)
+    return f"You've got a few tasks waiting:\n{lines}\nWhich one should we start with?"
 
 
 def _parse_task_update(prompt: str) -> tuple[str, str, str] | None:
@@ -538,7 +521,11 @@ def _parse_generic_delete(prompt: str) -> str | None:
     """Catch natural 'remove X' / 'delete the oops I just added for testing' without an entity word."""
     normalized = _app()._normalize_command(prompt)
     # Explicit entity-typed deletes are handled by their dedicated parsers.
-    if re.search(r"\b(?:tasks?|to[\s-]?dos?|habits?|reminders?|alarms?|timers?|notes?|memor(?:y|ies)|roadmaps?|topics?)\b", normalized, re.IGNORECASE):
+    if re.search(
+        r"\b(?:tasks?|to[\s-]?dos?|habits?|reminders?|alarms?|timers?|notes?|memor(?:y|ies)|roadmaps?|topics?)\b",
+        normalized,
+        re.IGNORECASE,
+    ):
         return None
     match = re.fullmatch(
         r"(?:delete|remove|drop|cancel)\s+(.+)",
@@ -649,7 +636,9 @@ def _parse_task_reopen(prompt: str) -> str | None:
     )
     if m:
         target = (m.group(1) or m.group(2)).strip()
-        if re.fullmatch(r"(?:(?:my\s+all|all\s+my|all|my)\s+)*tasks?|my\s+all|all\s+my|all|my", target, re.IGNORECASE):
+        if re.fullmatch(
+            r"(?:(?:my\s+all|all\s+my|all|my)\s+)*tasks?|my\s+all|all\s+my|all|my", target, re.IGNORECASE
+        ):
             return "all tasks"
         return re.sub(r"^(?:my|the)\s+", "", target, flags=re.IGNORECASE)
 
@@ -814,7 +803,10 @@ def _is_habit_list_request(prompt: str) -> bool:
         normalized_prompt,
     ):
         return False
-    if _app()._parse_habit_uncomplete(prompt) is not None or _app()._parse_habit_completion(prompt) is not None:
+    if (
+        _app()._parse_habit_uncomplete(prompt) is not None
+        or _app()._parse_habit_completion(prompt) is not None
+    ):
         return False
 
     # Conversational or assertive completion: "i have completed...", "i finished...", "all habits are done", "mark ... completed"
@@ -850,21 +842,33 @@ def _is_habit_list_request(prompt: str) -> bool:
 def _is_habit_follow_up(prompt: str, previous_messages: list[dict[str, str]]) -> bool:
     normalized_prompt = re.sub(r"\s+", " ", prompt.strip().lower()).rstrip(".!?")
     if normalized_prompt not in {
-        "now", "what now", "now what", "and now", "okay now", "ok now",
-        "then what", "what next", "what should i do now",
+        "now",
+        "what now",
+        "now what",
+        "and now",
+        "okay now",
+        "ok now",
+        "then what",
+        "what next",
+        "what should i do now",
     }:
         return False
     previous_assistant_messages = [
-        item["content"].lower()
-        for item in previous_messages
-        if item["role"] == "assistant"
+        item["content"].lower() for item in previous_messages if item["role"] == "assistant"
     ]
     return any(
         "habit" in content
-        and any(marker in content for marker in (
-            "list", "all caught up", "all set for today", "haven't set up",
-            "haven't added", "set up yet",
-        ))
+        and any(
+            marker in content
+            for marker in (
+                "list",
+                "all caught up",
+                "all set for today",
+                "haven't set up",
+                "haven't added",
+                "set up yet",
+            )
+        )
         for content in previous_assistant_messages[-2:]
     )
 
@@ -971,7 +975,9 @@ def _parse_habit_uncomplete(prompt: str) -> str | None:
     )
     if m:
         target = m.group(1).strip()
-        if re.fullmatch(r"(?:(?:my\s+all|all\s+my|all|my)\s+)*habits?|my\s+all|all\s+my|all|my", target, re.IGNORECASE):
+        if re.fullmatch(
+            r"(?:(?:my\s+all|all\s+my|all|my)\s+)*habits?|my\s+all|all\s+my|all|my", target, re.IGNORECASE
+        ):
             return "all habits"
         return re.sub(r"^(?:my|the)\s+", "", target, flags=re.IGNORECASE)
 
@@ -1107,22 +1113,22 @@ def _find_habit(habit_title: str) -> dict[str, Any] | None:
     tech_norm = _normalize_tech_text(normalized_title)
     habits = _app().memory_store.list_habits()
     exact_matches = [
-        habit for habit in habits
+        habit
+        for habit in habits
         if habit["name"].strip().lower() == normalized_title
         or (tech_norm and _normalize_tech_text(habit["name"]) == tech_norm)
     ]
     if len(exact_matches) == 1:
         return exact_matches[0]
     matches = [
-        habit for habit in habits
+        habit
+        for habit in habits
         if normalized_title in habit["name"].strip().lower()
         or habit["name"].strip().lower() in normalized_title
         or (tech_norm and tech_norm in _normalize_tech_text(habit["name"]))
     ]
     if len(matches) > 1:
-        raise ValueError(
-            f"More than one habit matches '{habit_title}'. Be more specific."
-        )
+        raise ValueError(f"More than one habit matches '{habit_title}'. Be more specific.")
     if len(matches) == 1:
         return matches[0]
     return _fuzzy_best_match(normalized_title, habits, "name")
@@ -1249,12 +1255,8 @@ def _parse_completion_target(prompt: str) -> str | None:
             target,
             flags=re.IGNORECASE,
         )
-        target = re.sub(
-            r"^(?:the|my)\s+", "", target, flags=re.IGNORECASE
-        )
-        target = re.sub(
-            r"\s+(?:today|right\s+now|now|already)$", "", target, flags=re.IGNORECASE
-        ).strip()
+        target = re.sub(r"^(?:the|my)\s+", "", target, flags=re.IGNORECASE)
+        target = re.sub(r"\s+(?:today|right\s+now|now|already)$", "", target, flags=re.IGNORECASE).strip()
         target = re.sub(r"\s+mark\s+it.*$", "", target, flags=re.IGNORECASE).strip()
         if target:
             return target
@@ -1262,28 +1264,19 @@ def _parse_completion_target(prompt: str) -> str | None:
     did_match = re.fullmatch(r"(?:i\s+)?did\s+(.+)", normalized, re.IGNORECASE)
     if did_match:
         words = re.findall(r"[a-z0-9]+", did_match.group(1).lower())
-        deduplicated = [
-            word for index, word in enumerate(words)
-            if index == 0 or word != words[index - 1]
-        ]
+        deduplicated = [word for index, word in enumerate(words) if index == 0 or word != words[index - 1]]
         return " ".join(deduplicated) or None
     return None
 
 
-
-def _format_habit_list(
-    all_habits: list[dict[str, Any]], pending_habits: list[dict[str, Any]]
-) -> str:
+def _format_habit_list(all_habits: list[dict[str, Any]], pending_habits: list[dict[str, Any]]) -> str:
     if not all_habits:
         return "I don't see any habits set up yet. What would you like to start with?"
     if not pending_habits:
         return "You're all caught up on habits for today. What else is on your mind?"
     names = [habit["name"] for habit in pending_habits]
     if len(names) == 1:
-        return (
-            f"You've still got **{names[0]}** on your habit list today. "
-            "Want to start with that?"
-        )
+        return f"You've still got **{names[0]}** on your habit list today. Want to start with that?"
     if len(names) == 2:
         return (
             f"You've still got **{names[0]}** and **{names[1]}** on your habit "
@@ -1294,7 +1287,6 @@ def _format_habit_list(
         f"You've still got a few habits on your list today:\n{formatted_names}\n"
         "Which one do you feel like starting with?"
     )
-
 
 
 def _task_completion_line(task: dict[str, Any], name: str = "") -> str:
@@ -1319,9 +1311,7 @@ def _habit_completion_line(habit: dict[str, Any], name: str = "") -> str:
         for item in _app().memory_store.list_habits()
         if item["id"] != habit["id"] and today not in item["completed_dates"]
     ]
-    return _app().assistant_tone.habit_completed(
-        habit["name"], habit["streak"], pending=pending, person=name
-    )
+    return _app().assistant_tone.habit_completed(habit["name"], habit["streak"], pending=pending, person=name)
 
 
 def _complete_task(task: dict[str, Any], name: str = "") -> str:
@@ -1390,8 +1380,7 @@ def _uncomplete_all_habits() -> tuple[str, str]:
         _app().memory_store.set_habit_completion(h["id"], today, False)
     if len(names) == len(all_habits):
         return (
-            f"Unchecked all {len(names)} habits for today: "
-            + ", ".join(f"**{n}**" for n in names) + ".",
+            f"Unchecked all {len(names)} habits for today: " + ", ".join(f"**{n}**" for n in names) + ".",
             "local-habit-manager",
         )
     return (
@@ -1417,8 +1406,7 @@ def _reopen_all_tasks() -> tuple[str, str]:
         _app().memory_store.update_task(t["id"], completed=False)
     if len(titles) == len(all_tasks):
         return (
-            f"Reopened all {len(titles)} tasks: "
-            + ", ".join(f"**{title}**" for title in titles) + ".",
+            f"Reopened all {len(titles)} tasks: " + ", ".join(f"**{title}**" for title in titles) + ".",
             "local-task-manager",
         )
     return (
@@ -1427,5 +1415,3 @@ def _reopen_all_tasks() -> tuple[str, str]:
         + f" (all {len(all_tasks)} tasks are now open).",
         "local-task-manager",
     )
-
-

@@ -504,9 +504,7 @@ def sync_learning_mode_now(
                 "Turn on Learning Mode or link your Obsidian vault first."
             )
         synced = obsidian.sync_all_roadmaps_to_obsidian(force=force, use_ai=use_ai, llm_fn=llm_fn)
-        written_titles = [
-            n["title"] for r in synced["results"] for n in (r.get("written") or [])
-        ]
+        written_titles = [n["title"] for r in synced["results"] for n in (r.get("written") or [])]
         msg = (
             f"Synced your code to Obsidian and updated **{synced['total_written']}** note(s): "
             f"{', '.join(f'**{t}**' for t in written_titles[:5])}."
@@ -613,7 +611,9 @@ def stop_learning_mode(
         note_list = ", ".join(f"**{n['title']}**" for n in all_notes[:4])
         parts.append(f"Updated Obsidian notes: {note_list}.")
     elif touched and not sync_out["obsidian_linked"]:
-        parts.append("Link your Obsidian vault in the Learning tab to auto-generate Markdown notes next time.")
+        parts.append(
+            "Link your Obsidian vault in the Learning tab to auto-generate Markdown notes next time."
+        )
 
     if sync_out["new_suggestions"]:
         s0 = sync_out["new_suggestions"][0]

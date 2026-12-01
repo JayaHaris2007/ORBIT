@@ -86,9 +86,21 @@ _STOP_SPEAKING_RE = re.compile(
 
 # Common short STT noise artifacts on silent/noisy mic taps
 _NOISE_TRANSCRIPTS = {
-    "", ".", "..", "...", "you", "yeah", "uh", "um", "hmm", "hm",
-    "thank you", "thanks for watching", "thanks for watching.",
-    "subtitles by", "bye.",
+    "",
+    ".",
+    "..",
+    "...",
+    "you",
+    "yeah",
+    "uh",
+    "um",
+    "hmm",
+    "hm",
+    "thank you",
+    "thanks for watching",
+    "thanks for watching.",
+    "subtitles by",
+    "bye.",
 }
 
 
@@ -248,7 +260,9 @@ if voice_recv is not None and DiscordVoiceWebSocket is not None and VoiceConnect
                     try:
                         state.dave_session.prepare_transition(transition_id, protocol_version)
                     except Exception as exc:
-                        LOGGER.warning("DAVE prepare_transition(%s, %s) failed: %s", transition_id, protocol_version, exc)
+                        LOGGER.warning(
+                            "DAVE prepare_transition(%s, %s) failed: %s", transition_id, protocol_version, exc
+                        )
             await super().received_message(msg)
 
         async def received_binary_message(self, msg: bytes) -> None:
@@ -262,7 +276,9 @@ if voice_recv is not None and DiscordVoiceWebSocket is not None and VoiceConnect
                 transition_id = struct.unpack_from(">H", msg, 3)[0]
                 try:
                     should_prepare = state.dave_session.process_commit(msg[5:])
-                    if hasattr(state.dave_session, "prepare_transition") and (should_prepare is None or should_prepare):
+                    if hasattr(state.dave_session, "prepare_transition") and (
+                        should_prepare is None or should_prepare
+                    ):
                         state.dave_session.prepare_transition(transition_id, state.dave_protocol_version)
                     if transition_id == 0:
                         if hasattr(state.dave_session, "execute_transition"):
@@ -492,7 +508,10 @@ class SpideyVoiceSink(_SinkBase):  # type: ignore[misc]
                     if st.dave_errors in (1, 25, 100):
                         LOGGER.warning(
                             "Discord voice DAVE decrypt error #%d for user %s (%s, opus_len=%d).",
-                            st.dave_errors, user.id, dave_status, len(opus_bytes),
+                            st.dave_errors,
+                            user.id,
+                            dave_status,
+                            len(opus_bytes),
                         )
             return
 
@@ -510,7 +529,11 @@ class SpideyVoiceSink(_SinkBase):  # type: ignore[misc]
                 if state.opus_errors in (1, 25, 100):
                     LOGGER.warning(
                         "Discord voice Opus decode error #%d for user %s (dave=%s, len=%d): %s",
-                        state.opus_errors, user.id, dave_status, len(decrypted_opus), exc,
+                        state.opus_errors,
+                        user.id,
+                        dave_status,
+                        len(decrypted_opus),
+                        exc,
                     )
             return
 
@@ -522,7 +545,10 @@ class SpideyVoiceSink(_SinkBase):  # type: ignore[misc]
             state.logged_first_packet = True
             LOGGER.info(
                 "Discord voice receiving audio from user=%s (dave=%s, opus=%dB, rms=%.1f).",
-                user.id, dave_status, len(decrypted_opus), pcm_rms(pcm16k),
+                user.id,
+                dave_status,
+                len(decrypted_opus),
+                pcm_rms(pcm16k),
             )
 
         utterance = self.feed_pcm16k(user, pcm16k)
@@ -725,6 +751,7 @@ class GuildVoiceSession:
                     import wave
 
                     from voice import config as voice_config
+
                     dbg_path = voice_config.TMP_DIR / "last_discord_utterance.wav"
                     with wave.open(str(dbg_path), "wb") as wf:
                         wf.setnchannels(1)
@@ -812,7 +839,9 @@ class DiscordVoiceManager:
     def is_user_allowed(self, user_id: int, guild_id: int | None = None) -> bool:
         if self.allowed_user_ids and user_id not in self.allowed_user_ids:
             return False
-        return not (self.allowed_guild_ids and guild_id is not None and guild_id not in self.allowed_guild_ids)
+        return not (
+            self.allowed_guild_ids and guild_id is not None and guild_id not in self.allowed_guild_ids
+        )
 
     def get_session(self, guild_id: int) -> GuildVoiceSession | None:
         return self.sessions.get(guild_id)
@@ -864,6 +893,7 @@ class DiscordVoiceManager:
         LOGGER.info("Joined Discord voice channel '%s' in guild '%s'.", voice_channel.name, guild.name)
 
         if greet:
+
             async def _greet_when_ready() -> None:
                 await session.wait_for_voice_ready(timeout=2.0)
                 await session.speak("Hey! I'm in the call and listening.")
@@ -940,9 +970,7 @@ class DiscordVoiceManager:
         chat_id = chat["id"]
         self.track_chat(chat_id, str(user_id))
 
-        existing_reminders = {
-            r["id"] for r in app.memory_store.list_reminders(active_only=True)
-        }
+        existing_reminders = {r["id"] for r in app.memory_store.list_reminders(active_only=True)}
 
         # 1. Pending destructive confirmation check
         handled, conf_reply, _ = await asyncio.to_thread(
@@ -964,7 +992,9 @@ class DiscordVoiceManager:
 
         if command is not None:
             response, _provider = command
-            await self._save_new_reminder_targets(existing_reminders, chat_id, text_channel_id, guild_id, user_id)
+            await self._save_new_reminder_targets(
+                existing_reminders, chat_id, text_channel_id, guild_id, user_id
+            )
             app.memory_store.add_message(chat_id, "user", prompt)
             app.memory_store.add_message(chat_id, "assistant", response)
             return response
@@ -1004,7 +1034,8 @@ class DiscordVoiceManager:
         user_id: int,
     ) -> None:
         new_reminders = [
-            r for r in app.memory_store.list_reminders(active_only=True)
+            r
+            for r in app.memory_store.list_reminders(active_only=True)
             if r["id"] not in existing_ids and r.get("chat_id") == chat_id
         ]
         for r in new_reminders:

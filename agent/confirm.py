@@ -120,9 +120,7 @@ class ConfirmationManager:
         self._pending.pop(chat_id, None)
         return False, "", []
 
-    def _execute_action(
-        self, action: PendingAction, deps: AgentDeps
-    ) -> tuple[str, list[dict[str, Any]]]:
+    def _execute_action(self, action: PendingAction, deps: AgentDeps) -> tuple[str, list[dict[str, Any]]]:
         """Execute the confirmed action deterministically."""
         target = action.target
         target_id = target.get("id")
@@ -171,6 +169,7 @@ class ConfirmationManager:
         elif tool == "delete_learning_roadmap":
             if target_id is not None:
                 from learning import progress
+
                 progress.delete_roadmap(int(target_id))
             return (
                 f"Learning roadmap '{target_name}' has been deleted.",
@@ -180,6 +179,7 @@ class ConfirmationManager:
         elif tool == "delete_learning_topic":
             if target_id is not None:
                 from learning import progress
+
                 progress.delete_topic(int(target_id))
             return (
                 f"Learning topic '{target_name}' has been deleted.",
@@ -210,4 +210,3 @@ class ConfirmationManager:
             )
 
         return f"Completed {action.summary}.", []
-

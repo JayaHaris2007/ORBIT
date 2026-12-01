@@ -183,9 +183,7 @@ def convert_messages_to_gemini(
                 [{"functionResponse": {"name": tool_name, "response": parsed}}],
             )
 
-    system_instruction = (
-        {"parts": [{"text": "\n\n".join(system_parts)}]} if system_parts else None
-    )
+    system_instruction = {"parts": [{"text": "\n\n".join(system_parts)}]} if system_parts else None
     return system_instruction, contents
 
 
@@ -227,12 +225,14 @@ def _extract_parts(candidate: dict[str, Any]) -> tuple[str, list[dict[str, Any]]
             name = fc.get("name", "")
             args = fc.get("args") or {}
             if name:
-                tool_calls.append({
-                    "function": {
-                        "name": name,
-                        "arguments": args if isinstance(args, dict) else {},
+                tool_calls.append(
+                    {
+                        "function": {
+                            "name": name,
+                            "arguments": args if isinstance(args, dict) else {},
+                        }
                     }
-                })
+                )
 
     return "".join(texts), tool_calls
 
@@ -379,7 +379,9 @@ async def gemini_chat_stream(
                                 )
                                 await asyncio.sleep(0.8)
                                 continue
-                            if resp.status in (*TRANSIENT_HTTP_STATUSES, 404) and idx + 1 < len(candidates_list):
+                            if resp.status in (*TRANSIENT_HTTP_STATUSES, 404) and idx + 1 < len(
+                                candidates_list
+                            ):
                                 log.warning(
                                     "Gemini stream %s failed (%d); falling back to %s",
                                     candidate_model,

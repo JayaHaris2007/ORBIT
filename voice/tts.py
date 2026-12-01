@@ -63,6 +63,7 @@ class WindowsSapiEngine:
 
             def encode(value: str) -> str:
                 return base64.b64encode(value.encode("utf-8")).decode("ascii")
+
             script = (
                 "Add-Type -AssemblyName System.Speech; "
                 "$e=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
@@ -72,7 +73,10 @@ class WindowsSapiEngine:
             )
             result = subprocess.run(
                 ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-                capture_output=True, text=True, timeout=30, check=False,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
             )
             if result.returncode != 0:
                 raise RuntimeError(result.stderr.strip() or "Windows SAPI synthesis failed.")
@@ -126,6 +130,7 @@ class TTSService:
         if config.TTS_BACKEND != "sapi" and (self.phonon is None or not self.phonon.ready):
             try:
                 from .phonon_engine import PhononEngine
+
                 self.phonon = PhononEngine(
                     model=config.PHONON_MODEL,
                     lang=config.PHONON_LANG,
@@ -191,6 +196,7 @@ def get_tts_engine() -> TTSService:
             return _ENGINE
         try:
             from runtime.models import REGISTRY
+
             if REGISTRY.is_ready("tts"):
                 _ENGINE = REGISTRY.get("tts")
                 return _ENGINE
@@ -209,6 +215,7 @@ def set_tts_engine(engine: TTSService | None) -> None:
         if engine is not None:
             try:
                 from runtime.models import REGISTRY
+
                 REGISTRY.register("tts", engine)
             except Exception:
                 log.exception("Could not register overridden TTS service.")

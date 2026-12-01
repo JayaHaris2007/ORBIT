@@ -90,8 +90,7 @@ def _acquire_single_instance() -> socket.socket:
     except OSError as error:
         guard.close()
         raise SystemExit(
-            "Another discord_bot.py instance is already running. Stop it before "
-            "starting a new one."
+            "Another discord_bot.py instance is already running. Stop it before starting a new one."
         ) from error
     return guard
 
@@ -168,9 +167,7 @@ _BROKEN_LIST_MARKER = re.compile(
     r"[\ufe0f\u20d0-\u20ff\u2460-\u24ff\u2700-\u27bf\u2800-\u28ff]+"
     r"[ \t]*(?=\S)"
 )
-_INVISIBLE_MARKS = re.compile(
-    r"[\ufe00-\ufe0f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufffd]"
-)
+_INVISIBLE_MARKS = re.compile(r"[\ufe00-\ufe0f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufffd]")
 
 
 def _clean_reply_text(text: str) -> str:
@@ -270,7 +267,10 @@ class SpideyBot(commands.Bot):
             if not vc or not vc.is_connected() or session.text_channel is None:
                 continue
             members = getattr(getattr(vc, "channel", None), "members", []) or []
-            if any(getattr(m, "id", None) == user_id for m in members) or len(self.voice_manager.sessions) == 1:
+            if (
+                any(getattr(m, "id", None) == user_id for m in members)
+                or len(self.voice_manager.sessions) == 1
+            ):
                 return {
                     "guild_id": session.guild.id,
                     "channel_id": session.text_channel.id,
@@ -323,7 +323,8 @@ class SpideyBot(commands.Bot):
             text_channels = list(getattr(guild, "text_channels", []) or [])
             # Prefer channels named spidey or general
             preferred = [
-                ch for ch in text_channels
+                ch
+                for ch in text_channels
                 if any(k in ch.name.lower() for k in ("spidey", "general", "bot", "chat"))
             ]
             for ch in (*preferred, *text_channels):
@@ -373,9 +374,7 @@ class SpideyBot(commands.Bot):
                             app.memory_store.list_notifications, chat_id, last_id
                         )
                     except Exception:
-                        LOGGER.exception(
-                            "Could not read notifications for chat %s.", chat_id
-                        )
+                        LOGGER.exception("Could not read notifications for chat %s.", chat_id)
                         continue
                     for notification in notifications:
                         content = notification["content"].strip()
@@ -443,7 +442,12 @@ class SpideyBot(commands.Bot):
                                     try:
                                         member = await guild.fetch_member(user_id)
                                     except Exception as err:
-                                        LOGGER.warning("Could not fetch member %s in guild %s: %s", user_id, guild_id, err)
+                                        LOGGER.warning(
+                                            "Could not fetch member %s in guild %s: %s",
+                                            user_id,
+                                            guild_id,
+                                            err,
+                                        )
                                         member = None
 
                             if channel is not None and isinstance(
@@ -456,7 +460,9 @@ class SpideyBot(commands.Bot):
                                         await channel.send(chunk)
 
                                     self.last_notification_id[chat_id] = notification["id"]
-                                    app.memory_store.set_external_last_notification_id(chat_id, notification["id"])
+                                    app.memory_store.set_external_last_notification_id(
+                                        chat_id, notification["id"]
+                                    )
                                     LOGGER.info(
                                         "Delivered notification %s to server channel %s for user %s.",
                                         notification["id"],
@@ -465,7 +471,9 @@ class SpideyBot(commands.Bot):
                                     )
                                     delivered = True
                                     # If S.P.I.D.E.Y. is currently in a voice call, also speak the recommendation/reminder aloud
-                                    self._announce_in_active_voice_call(int(user_id), content, preferred_guild_id=guild_id)
+                                    self._announce_in_active_voice_call(
+                                        int(user_id), content, preferred_guild_id=guild_id
+                                    )
                                     try:
                                         await asyncio.to_thread(
                                             app.memory_store.add_message,
@@ -474,7 +482,11 @@ class SpideyBot(commands.Bot):
                                             content,
                                         )
                                     except Exception as e:
-                                        LOGGER.warning("Could not record assistant reminder message for chat %s: %s", chat_id, e)
+                                        LOGGER.warning(
+                                            "Could not record assistant reminder message for chat %s: %s",
+                                            chat_id,
+                                            e,
+                                        )
                                 except discord.Forbidden:
                                     LOGGER.warning(
                                         "Cannot send notification %s to channel %s (forbidden); falling back to DM.",
@@ -492,7 +504,9 @@ class SpideyBot(commands.Bot):
                             try:
                                 await self.send_dm(int(external_user_id), content)
                                 self.last_notification_id[chat_id] = notification["id"]
-                                app.memory_store.set_external_last_notification_id(chat_id, notification["id"])
+                                app.memory_store.set_external_last_notification_id(
+                                    chat_id, notification["id"]
+                                )
                                 LOGGER.info(
                                     "Delivered notification %s to user %s via DM.",
                                     notification["id"],
@@ -507,10 +521,16 @@ class SpideyBot(commands.Bot):
                                         content,
                                     )
                                 except Exception as e:
-                                    LOGGER.warning("Could not record assistant reminder message for chat %s: %s", chat_id, e)
+                                    LOGGER.warning(
+                                        "Could not record assistant reminder message for chat %s: %s",
+                                        chat_id,
+                                        e,
+                                    )
                             except discord.Forbidden:
                                 self.last_notification_id[chat_id] = notification["id"]
-                                app.memory_store.set_external_last_notification_id(chat_id, notification["id"])
+                                app.memory_store.set_external_last_notification_id(
+                                    chat_id, notification["id"]
+                                )
                                 LOGGER.warning(
                                     "Cannot DM notification %s to user %s; DMs are closed.",
                                     notification["id"],
@@ -540,19 +560,19 @@ class SpideyBot(commands.Bot):
     def is_allowed(self, message: discord.Message) -> bool:
         if self.allowed_user_ids and message.author.id not in self.allowed_user_ids:
             return False
-        return not (self.allowed_guild_ids and message.guild is not None and message.guild.id not in self.allowed_guild_ids)
+        return not (
+            self.allowed_guild_ids
+            and message.guild is not None
+            and message.guild.id not in self.allowed_guild_ids
+        )
 
-    async def respond_to_prompt(
-        self, message: discord.Message, prompt: str
-    ) -> None:
+    async def respond_to_prompt(self, message: discord.Message, prompt: str) -> None:
         prompt = prompt.strip()
         if not prompt:
             await message.reply("Use `!ask <message>` or `!input <message>` or mention me with a question.")
             return
         if len(prompt) > app.MAX_PROMPT_CHARS:
-            await message.reply(
-                f"That message is too long. Keep it under {app.MAX_PROMPT_CHARS} characters."
-            )
+            await message.reply(f"That message is too long. Keep it under {app.MAX_PROMPT_CHARS} characters.")
             return
         if not self.is_allowed(message):
             LOGGER.warning(
@@ -570,9 +590,7 @@ class SpideyBot(commands.Bot):
             len(prompt),
         )
 
-        chat = app.memory_store.get_or_create_external_chat(
-            DISCORD_PROVIDER, str(message.author.id)
-        )
+        chat = app.memory_store.get_or_create_external_chat(DISCORD_PROVIDER, str(message.author.id))
         chat_id = chat["id"]
         self.track_chat(chat_id, str(message.author.id))
         if message.guild is not None:
@@ -592,9 +610,7 @@ class SpideyBot(commands.Bot):
                     reset_days,
                 )
 
-        existing_reminders = {
-            r["id"] for r in app.memory_store.list_reminders(active_only=True)
-        }
+        existing_reminders = {r["id"] for r in app.memory_store.list_reminders(active_only=True)}
 
         handled, conf_reply, _ = await asyncio.to_thread(
             app.confirmation_mgr.check_and_handle, chat_id, prompt, app.agent_deps
@@ -607,9 +623,7 @@ class SpideyBot(commands.Bot):
             return conf_reply
 
         try:
-            command = await asyncio.to_thread(
-                app._handle_local_command, prompt, chat_id
-            )
+            command = await asyncio.to_thread(app._handle_local_command, prompt, chat_id)
         except ValueError as error:
             await message.reply(str(error))
             return
@@ -622,7 +636,8 @@ class SpideyBot(commands.Bot):
             response, provider = command
             LOGGER.info("Answered locally with %s.", provider)
             new_reminders = [
-                r for r in app.memory_store.list_reminders(active_only=True)
+                r
+                for r in app.memory_store.list_reminders(active_only=True)
                 if r["id"] not in existing_reminders and r.get("chat_id") == chat_id
             ]
             for r in new_reminders:
@@ -645,9 +660,7 @@ class SpideyBot(commands.Bot):
         try:
             async with message.channel.typing():
                 await asyncio.to_thread(app.ensure_model_loaded)
-                context = app.memory_store.build_context(
-                    chat_id, None, prompt
-                )
+                context = app.memory_store.build_context(chat_id, None, prompt)
                 history = list(context)
                 if history and history[-1].get("role") == "user" and history[-1].get("content") == prompt:
                     history.pop()
@@ -670,7 +683,8 @@ class SpideyBot(commands.Bot):
             return
 
         new_reminders = [
-            r for r in app.memory_store.list_reminders(active_only=True)
+            r
+            for r in app.memory_store.list_reminders(active_only=True)
             if r["id"] not in existing_reminders and r.get("chat_id") == chat_id
         ]
         for r in new_reminders:
@@ -689,6 +703,7 @@ class SpideyBot(commands.Bot):
         for chunk in _split_response(response):
             await message.reply(chunk)
         return response
+
 
 bot = SpideyBot()
 
@@ -717,12 +732,12 @@ async def reset_context_command(ctx: commands.Context[Any]) -> None:
     if not bot.is_allowed(ctx.message):
         await ctx.reply("You are not authorized to use this assistant.")
         return
-    chat = app.memory_store.get_or_create_external_chat(
-        DISCORD_PROVIDER, str(ctx.author.id)
-    )
+    chat = app.memory_store.get_or_create_external_chat(DISCORD_PROVIDER, str(ctx.author.id))
     removed = await asyncio.to_thread(app.memory_store.clear_chat_messages, chat["id"])
     days = _discord_context_reset_days()
-    auto_note = f" (also auto-resets every {int(days) if days.is_integer() else days} days)" if days > 0 else ""
+    auto_note = (
+        f" (also auto-resets every {int(days) if days.is_integer() else days} days)" if days > 0 else ""
+    )
     await ctx.reply(
         f"Cleared your Discord chat context ({removed} message(s) removed){auto_note}. "
         "Your tasks, habits, reminders, and saved memories are untouched."
@@ -749,7 +764,9 @@ async def _join_author_voice(message: discord.Message) -> None:
         await message.reply("You are not authorized to use this assistant.")
         return
     if message.guild is None:
-        await message.reply("Voice calls only work inside a Discord server voice channel — join a server voice channel and run `!join`.")
+        await message.reply(
+            "Voice calls only work inside a Discord server voice channel — join a server voice channel and run `!join`."
+        )
         return
     voice_state = getattr(message.author, "voice", None)
     if voice_state is None or voice_state.channel is None:
@@ -830,10 +847,14 @@ async def notify_command(ctx: commands.Context[Any], *, arg: str = "") -> None:
         await ctx.reply("You are not authorized to use this assistant.")
         return
     if ctx.guild is None:
-        await ctx.reply("Run `!notify here` inside a Discord server text channel to pin recommendations there.")
+        await ctx.reply(
+            "Run `!notify here` inside a Discord server text channel to pin recommendations there."
+        )
         return
     await bot.remember_server_channel(ctx.author.id, ctx.guild.id, ctx.channel.id)
-    await ctx.reply(f"Got it — I'll send your recommendations and check-ins to **#{ctx.channel.name}** (and speak them aloud whenever I'm in a voice call with you).")
+    await ctx.reply(
+        f"Got it — I'll send your recommendations and check-ins to **#{ctx.channel.name}** (and speak them aloud whenever I'm in a voice call with you)."
+    )
 
 
 @bot.command(name="voice")
@@ -875,7 +896,9 @@ async def voice_command(ctx: commands.Context[Any], *, arg: str = "") -> None:
         else:
             await ctx.reply("I'm not in a voice call right now.")
         return
-    await ctx.reply("Voice commands: `!join`, `!leave`, `!stop`, `!say <text>`, `!voice status`, `!voice text on|off`.")
+    await ctx.reply(
+        "Voice commands: `!join`, `!leave`, `!stop`, `!say <text>`, `!voice status`, `!voice text on|off`."
+    )
 
 
 @bot.event
@@ -918,9 +941,7 @@ async def on_message(message: discord.Message) -> None:
 
 
 @bot.event
-async def on_command_error(
-    ctx: commands.Context[Any], error: commands.CommandError
-) -> None:
+async def on_command_error(ctx: commands.Context[Any], error: commands.CommandError) -> None:
     """Treat an unregistered `!something` as a prompt, like the web chat."""
     if isinstance(error, commands.CommandNotFound):
         prefix = ctx.prefix or ""
@@ -985,6 +1006,7 @@ def main() -> None:
     # Check if the S.P.I.D.E.Y server is already running with the in-process bot
     try:
         import urllib.request
+
         req = urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=1.5)
         if req.status == 200:
             LOGGER.info(
@@ -997,6 +1019,7 @@ def main() -> None:
         LOGGER.debug("Server health check bypassed: %s", err)
 
     from runtime.guard import acquire_model_process_lock
+
     _model_guard = acquire_model_process_lock()
     guard = _acquire_single_instance()  # noqa: F841 - held for the process lifetime
     try:

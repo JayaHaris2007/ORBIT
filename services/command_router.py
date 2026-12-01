@@ -81,14 +81,49 @@ def _memory_command(prompt: str) -> tuple[str, str] | None:
 
 
 _PRONOUN_TARGETS = {
-    "it", "that", "this", "this one", "that one", "the one",
-    "the task", "the habit", "that task", "that habit", "this task", "this habit",
-    "the topic", "that topic", "this topic",
-    "first", "the first", "first one", "the first one", "1st", "the 1st",
-    "second", "the second", "second one", "the second one", "2nd", "the 2nd",
-    "third", "the third", "third one", "the third one", "3rd", "the 3rd",
-    "both", "both of them", "them", "all", "all of them", "everything",
-    "all tasks", "all my tasks", "all habits", "all my habits",
+    "it",
+    "that",
+    "this",
+    "this one",
+    "that one",
+    "the one",
+    "the task",
+    "the habit",
+    "that task",
+    "that habit",
+    "this task",
+    "this habit",
+    "the topic",
+    "that topic",
+    "this topic",
+    "first",
+    "the first",
+    "first one",
+    "the first one",
+    "1st",
+    "the 1st",
+    "second",
+    "the second",
+    "second one",
+    "the second one",
+    "2nd",
+    "the 2nd",
+    "third",
+    "the third",
+    "third one",
+    "the third one",
+    "3rd",
+    "the 3rd",
+    "both",
+    "both of them",
+    "them",
+    "all",
+    "all of them",
+    "everything",
+    "all tasks",
+    "all my tasks",
+    "all habits",
+    "all my habits",
 }
 
 
@@ -97,9 +132,7 @@ def _extract_context_entities(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Return (mentioned_tasks, mentioned_habits) from the recent assistant messages in chat_id."""
     messages = _app().memory_store.get_messages(chat_id) if chat_id else []
-    assistant_msgs = [
-        m["content"] for m in reversed(messages) if m.get("role") == "assistant"
-    ][:3]
+    assistant_msgs = [m["content"] for m in reversed(messages) if m.get("role") == "assistant"][:3]
     all_habits = _app().memory_store.list_habits()
     all_tasks = _app().memory_store.list_tasks(include_completed=True)
 
@@ -113,9 +146,7 @@ def _extract_context_entities(
             or "priority" in lower_content
             or "next up" in lower_content
         ):
-            matched_tasks = [
-                t for tid in task_ids for t in all_tasks if t["id"] == tid
-            ]
+            matched_tasks = [t for tid in task_ids for t in all_tasks if t["id"] == tid]
             if matched_tasks:
                 return matched_tasks, []
 
@@ -150,9 +181,7 @@ def _extract_context_entities(
     return [], []
 
 
-def _resolve_contextual_completion(
-    target: str, chat_id: str, name: str = ""
-) -> tuple[str, str] | None:
+def _resolve_contextual_completion(target: str, chat_id: str, name: str = "") -> tuple[str, str] | None:
     """Resolve pronouns ('it', 'that', 'the first one', 'both', 'all') using recent chat history."""
     cleaned = re.sub(r"\s+", " ", target.strip().lower())
     if cleaned not in _PRONOUN_TARGETS:
@@ -160,7 +189,12 @@ def _resolve_contextual_completion(
 
     # Check if the most recent assistant message was about learning topics
     ctx_topics, _, is_recent_learning = _app()._extract_learning_context(chat_id)
-    if (is_recent_learning or "topic" in cleaned) and ctx_topics and "task" not in cleaned and "habit" not in cleaned:
+    if (
+        (is_recent_learning or "topic" in cleaned)
+        and ctx_topics
+        and "task" not in cleaned
+        and "habit" not in cleaned
+    ):
         return _app()._learning_complete_reply(cleaned, name=name, chat_id=chat_id)
 
     all_habits = _app().memory_store.list_habits()
@@ -181,7 +215,8 @@ def _resolve_contextual_completion(
         if len(titles) == len(all_tasks_list):
             return (
                 f"Marked all {len(titles)} pending tasks completed: "
-                + ", ".join(f"**{title}**" for title in titles) + ".",
+                + ", ".join(f"**{title}**" for title in titles)
+                + ".",
                 "local-task-manager",
             )
         return (
@@ -201,7 +236,8 @@ def _resolve_contextual_completion(
         if len(names) == len(all_habits):
             return (
                 f"Checked off all {len(names)} habits for today: "
-                + ", ".join(f"**{n}**" for n in names) + ".",
+                + ", ".join(f"**{n}**" for n in names)
+                + ".",
                 "local-habit-manager",
             )
         return (
@@ -260,9 +296,7 @@ def _resolve_contextual_completion(
     return None
 
 
-def _resolve_contextual_mutation(
-    prompt: str, chat_id: str, name: str = ""
-) -> tuple[str, str] | None:
+def _resolve_contextual_mutation(prompt: str, chat_id: str, name: str = "") -> tuple[str, str] | None:
     """Handle contextual 'delete it', 'make it high priority', 'undo it', or 'reopen it'."""
     normalized = _app()._normalize_command(prompt).lower()
     ctx_topics, _, is_recent_learning = _app()._extract_learning_context(chat_id)
@@ -277,8 +311,17 @@ def _resolve_contextual_mutation(
     )
     if del_match:
         target_ref = del_match.group(1)
-        ordinal = 1 if ("second" in target_ref or "2nd" in target_ref) else (2 if ("third" in target_ref or "3rd" in target_ref) else 0)
-        if (is_recent_learning or "topic" in target_ref) and ctx_topics and "task" not in target_ref and "habit" not in target_ref:
+        ordinal = (
+            1
+            if ("second" in target_ref or "2nd" in target_ref)
+            else (2 if ("third" in target_ref or "3rd" in target_ref) else 0)
+        )
+        if (
+            (is_recent_learning or "topic" in target_ref)
+            and ctx_topics
+            and "task" not in target_ref
+            and "habit" not in target_ref
+        ):
             chosen_t = ctx_topics[ordinal] if ordinal < len(ctx_topics) else ctx_topics[0]
             _app().learning_progress.delete_topic(chosen_t["id"])
             return (f"Removed topic **{chosen_t['name']}**.", "local-learning")
@@ -311,7 +354,10 @@ def _resolve_contextual_mutation(
         if ctx_tasks:
             chosen = ctx_tasks[0]
             updated = _app().memory_store.update_task(chosen["id"], priority=new_prio)
-            return (_app().assistant_tone.task_priority(updated["title"], updated["priority"]), "local-task-manager")
+            return (
+                _app().assistant_tone.task_priority(updated["title"], updated["priority"]),
+                "local-task-manager",
+            )
 
     # 3. Contextual Undo / Reopen / Uncheck / Unmark: "undo it", "uncheck it", "unmark all", "reopen it", "mark it not done"
     undo_match = re.fullmatch(
@@ -327,8 +373,17 @@ def _resolve_contextual_mutation(
     if undo_match:
         target_ref = (undo_match.group(1) or undo_match.group(2) or "it").lower()
         is_batch_undo = target_ref in {"all", "all of them", "them", "both", "both of them", "everything"}
-        ordinal = 1 if ("second" in target_ref or "2nd" in target_ref) else (2 if ("third" in target_ref or "3rd" in target_ref) else 0)
-        if (is_recent_learning or "topic" in normalized) and ctx_topics and "task" not in normalized and "habit" not in normalized:
+        ordinal = (
+            1
+            if ("second" in target_ref or "2nd" in target_ref)
+            else (2 if ("third" in target_ref or "3rd" in target_ref) else 0)
+        )
+        if (
+            (is_recent_learning or "topic" in normalized)
+            and ctx_topics
+            and "task" not in normalized
+            and "habit" not in normalized
+        ):
             return _app()._learning_reopen_reply(target_ref, chat_id=chat_id)
         ctx_tasks, ctx_habits = _extract_context_entities(chat_id)
         if ctx_tasks and "habit" not in target_ref:
@@ -402,14 +457,16 @@ def _xp_status_command(prompt: str) -> tuple[str, str] | None:
     streak = stats.get("global_streak", 0)
     habits = _app().memory_store.list_habits()
     top_habit = max(habits, key=lambda h: h.get("streak", 0)) if habits else None
-    lines = [
-        f"⚡ **Level {level}** ({xp} XP) — 🔥 **{streak}-day global streak**"
-    ]
+    lines = [f"⚡ **Level {level}** ({xp} XP) — 🔥 **{streak}-day global streak**"]
     if top_habit and top_habit.get("streak", 0) > 0:
         lines.append(f"- Top habit streak: **{top_habit['name']}** ({top_habit['streak']} days)")
     achievements = stats.get("achievements") or []
     if achievements:
-        unlocked = [a.get("title") or a.get("name") or str(a) for a in achievements if isinstance(a, dict) and a.get("unlocked", True)]
+        unlocked = [
+            a.get("title") or a.get("name") or str(a)
+            for a in achievements
+            if isinstance(a, dict) and a.get("unlocked", True)
+        ]
         if unlocked:
             lines.append(f"- Achievements: {', '.join(unlocked[:5])}")
     return ("\n".join(lines), "local-gamification")
@@ -448,7 +505,9 @@ def _daily_briefing_command(prompt: str) -> tuple[str, str] | None:
         sections.append("- **Habits:** None tracked yet.")
 
     if reminders:
-        r_preview = ", ".join(f"**{r['text']}** ({_app()._format_due_date(r['run_at'])})" for r in reminders[:2])
+        r_preview = ", ".join(
+            f"**{r['text']}** ({_app()._format_due_date(r['run_at'])})" for r in reminders[:2]
+        )
         sections.append(f"- **Reminders ({len(reminders)} active):** {r_preview}")
 
     try:
@@ -462,7 +521,9 @@ def _daily_briefing_command(prompt: str) -> tuple[str, str] | None:
                     f"- **Routines ({done_r}/{len(routine_steps)} done today):** Up next: {rs_preview}"
                 )
             else:
-                sections.append(f"- **Routines ({len(routine_steps)}/{len(routine_steps)}):** All steps done today! ✅")
+                sections.append(
+                    f"- **Routines ({len(routine_steps)}/{len(routine_steps)}):** All steps done today! ✅"
+                )
     except Exception:
         _app().LOGGER.debug("Briefing routine summary skipped", exc_info=True)
 
@@ -531,9 +592,7 @@ def _email_command(prompt: str) -> tuple[str, str] | None:
     return (gmail_reader.email_digest_text(max_results=8, include_read=include_read), "local-email")
 
 
-def _resolve_generic_delete(
-    target: str, chat_id: str, name: str = ""
-) -> tuple[str, str] | None:
+def _resolve_generic_delete(target: str, chat_id: str, name: str = "") -> tuple[str, str] | None:
     """Resolve 'remove <name>' across recent chat context first, then across tasks/habits/reminders/topics."""
     a = _app()
     cleaned = a._strip_delete_filler(target)
@@ -684,9 +743,7 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
     if reminder_request:
         reminder_text, run_at, recurrence = reminder_request
         _app()._validate_recurrence(recurrence)
-        reminder = _app().memory_store.create_reminder(
-            reminder_text, run_at, recurrence, chat_id
-        )
+        reminder = _app().memory_store.create_reminder(reminder_text, run_at, recurrence, chat_id)
         _app()._schedule_reminder(reminder)
         return (
             _app().assistant_tone.reminder_scheduled(
@@ -723,9 +780,7 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
         )
         _app()._schedule_reminder(updated)
         return (
-            _app().assistant_tone.reminder_moved(
-                updated["text"], updated["run_at"], name=name
-            ),
+            _app().assistant_tone.reminder_moved(updated["text"], updated["run_at"], name=name),
             "local-scheduler",
         )
 
@@ -767,9 +822,7 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
         task = _app().memory_store.create_task(title, priority, due_at=due_at)
         _app()._run_learning_hook(lambda: _app()._learning_suggest_for_task(task["id"]))
         open_count = len(_app().memory_store.list_tasks(include_completed=False))
-        reply = _app().assistant_tone.task_created(
-            task["title"], task["priority"], open_count, name=name
-        )
+        reply = _app().assistant_tone.task_created(task["title"], task["priority"], open_count, name=name)
         if task.get("due_at"):
             try:
                 due_label = datetime.fromisoformat(task["due_at"]).strftime("%d %b %Y")
@@ -788,7 +841,8 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
             normalized_prompt,
         )
         tasks = [
-            task for task in _app().memory_store.list_tasks(include_completed=True)
+            task
+            for task in _app().memory_store.list_tasks(include_completed=True)
             if bool(task["completed"]) == wants_completed
         ]
         return (
@@ -817,9 +871,7 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
         parsed_due_iso = _app()._parse_task_due_date(value)
         if parsed_due_iso is None:
             raise ValueError(f"I could not understand the due date: {value}.")
-        updated = _app().memory_store.update_task(
-            task["id"], due_at=parsed_due_iso
-        )
+        updated = _app().memory_store.update_task(task["id"], due_at=parsed_due_iso)
         return (
             _app().assistant_tone.task_due(updated["title"], updated["due_at"]),
             "local-task-manager",
@@ -865,18 +917,17 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
             "local-habit-manager",
         )
 
-    if _app()._is_habit_list_request(prompt) and re.search(
-        r"\b(?:have|having|all|my habits)\b", _app()._normalize_command(prompt).lower()
-    ) and not re.search(
-        r"\b(?:pending|left|remaining|incomplete)\b", prompt.lower()
+    if (
+        _app()._is_habit_list_request(prompt)
+        and re.search(r"\b(?:have|having|all|my habits)\b", _app()._normalize_command(prompt).lower())
+        and not re.search(r"\b(?:pending|left|remaining|incomplete)\b", prompt.lower())
     ):
         habits = _app().memory_store.list_habits()
         if not habits:
             return ("You don't have any habits set up yet.", "local-habit-manager")
         today = datetime.now(_app().LOCAL_TIMEZONE).date().isoformat()
         rows = "\n".join(
-            f"- **{h['name']}** — streak {h['streak']}"
-            f"{' ✅' if today in h['completed_dates'] else ''}"
+            f"- **{h['name']}** — streak {h['streak']}{' ✅' if today in h['completed_dates'] else ''}"
             for h in habits
         )
         return (f"Here are your habits:\n{rows}", "local-habit-manager")
@@ -884,9 +935,7 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
     if _app()._is_habit_list_request(prompt):
         today = datetime.now(_app().LOCAL_TIMEZONE).date().isoformat()
         all_habits = _app().memory_store.list_habits()
-        pending_habits = [
-            habit for habit in all_habits if today not in habit["completed_dates"]
-        ]
+        pending_habits = [habit for habit in all_habits if today not in habit["completed_dates"]]
         return (
             _app()._format_habit_list(all_habits, pending_habits),
             "local-habit-manager",
@@ -895,14 +944,9 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
     if _app()._is_habit_follow_up(prompt, _app().memory_store.get_messages(chat_id)):
         today = datetime.now(_app().LOCAL_TIMEZONE).date().isoformat()
         habits = _app().memory_store.list_habits()
-        pending_habits = [
-            habit for habit in habits if today not in habit["completed_dates"]
-        ]
+        pending_habits = [habit for habit in habits if today not in habit["completed_dates"]]
         if not habits:
-            response = (
-                "I don't see any habits set up yet. "
-                "What would you like your first one to be?"
-            )
+            response = "I don't see any habits set up yet. What would you like your first one to be?"
         elif not pending_habits:
             response = "You're all set for today. What else would you like to tackle?"
         else:
@@ -963,9 +1007,7 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
         contextual = _resolve_contextual_completion(completion_target, chat_id, name=name)
         if contextual is not None:
             return contextual
-        pending_task = _app()._find_task_reference(
-            completion_target, include_completed=False
-        )
+        pending_task = _app()._find_task_reference(completion_target, include_completed=False)
         habit = _app()._find_habit(completion_target)
         if pending_task and habit:
             raise ValueError(
@@ -999,7 +1041,9 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
                         f"**{matched_step['title']}** ({matched_step.get('routine_name')}) is already checked off for today.",
                         "local-routines",
                     )
-                updated_step = _app().memory_store.set_routine_step_completion(int(matched_step["id"]), completed=True)
+                updated_step = _app().memory_store.set_routine_step_completion(
+                    int(matched_step["id"]), completed=True
+                )
                 return (
                     f"Checked off **{updated_step['title']}** ({updated_step.get('routine_name')}) for today! ✅",
                     "local-routines",
@@ -1013,13 +1057,9 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
         return learning_command
 
     if completion_target is not None and _app().learning_schema.is_initialized():
-        matched_topic = _app().learning_progress.find_topic(
-            _app()._clean_topic_reference(completion_target)
-        )
+        matched_topic = _app().learning_progress.find_topic(_app()._clean_topic_reference(completion_target))
         if matched_topic is not None:
-            return _app()._learning_complete_reply(
-                completion_target, name=name, chat_id=chat_id
-            )
+            return _app()._learning_complete_reply(completion_target, name=name, chat_id=chat_id)
 
     generic_delete = _app()._parse_generic_delete(prompt)
     if generic_delete is not None:
@@ -1032,5 +1072,3 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
         return _app()._web_search_reply(web_query)
 
     return None
-
-

@@ -70,9 +70,7 @@ def test_contextual_remove_oops_after_pending_tasks_list(chat_id, temp_db):
     temp_db.add_message(chat_id, "assistant", list_res[0])
 
     # Turn 2: exact Discord follow-up with conversational filler tail
-    del_res = app._handle_local_command(
-        "Remove the oops I have just added it for testing", chat_id
-    )
+    del_res = app._handle_local_command("Remove the oops I have just added it for testing", chat_id)
     assert del_res is not None
     reply, provider = del_res
     assert provider == "local-task-manager"
@@ -131,7 +129,10 @@ def test_agent_loop_short_circuits_needs_confirmation_without_hallucination(temp
             "role": "assistant",
             "content": "",
             "tool_calls": [
-                {"id": "call_del", "function": {"name": "delete_task", "arguments": {"task": "learning oops in C++"}}}
+                {
+                    "id": "call_del",
+                    "function": {"name": "delete_task", "arguments": {"task": "learning oops in C++"}},
+                }
             ],
         }
     }

@@ -68,7 +68,12 @@ def test_run_agent_loop_stream_tool_then_tokens():
         {"message": {"role": "assistant", "content": "<think>ok</think>"}, "done": False},
         {"message": {"role": "assistant", "content": "Added "}, "done": False},
         {"message": {"role": "assistant", "content": "Buy milk."}, "done": False},
-        {"message": {"role": "assistant", "content": ""}, "done": True, "eval_count": 5, "eval_duration": 100_000_000},
+        {
+            "message": {"role": "assistant", "content": ""},
+            "done": True,
+            "eval_count": 5,
+            "eval_duration": 100_000_000,
+        },
     ]
 
     rounds = [round_1_chunks, round_2_chunks]

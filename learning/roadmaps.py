@@ -42,9 +42,7 @@ def load_seeds(seeds_path: Path | None = None) -> dict[str, int]:
                 continue
             roadmap_id = _ensure_roadmap(connection, seed, counts)
             _ensure_topics(connection, roadmap_id, seed.get("topics", []), counts)
-            _ensure_prerequisites(
-                connection, roadmap_id, seed.get("topics", []), counts
-            )
+            _ensure_prerequisites(connection, roadmap_id, seed.get("topics", []), counts)
             seeded_names.add(seed["name"])
             connection.execute(
                 "INSERT INTO learning_settings (key, value) VALUES (?, ?) "
@@ -67,17 +65,12 @@ def _seeded_roadmap_names(connection) -> set[str]:
         return set()
 
 
-def _ensure_roadmap(
-    connection, seed: dict[str, Any], counts: dict[str, int]
-) -> int:
-    existing = connection.execute(
-        "SELECT id FROM roadmaps WHERE name = ?", (seed["name"],)
-    ).fetchone()
+def _ensure_roadmap(connection, seed: dict[str, Any], counts: dict[str, int]) -> int:
+    existing = connection.execute("SELECT id FROM roadmaps WHERE name = ?", (seed["name"],)).fetchone()
     if existing is not None:
         return existing["id"]
     cursor = connection.execute(
-        "INSERT INTO roadmaps (name, category, description, created_at) "
-        "VALUES (?, ?, ?, ?)",
+        "INSERT INTO roadmaps (name, category, description, created_at) VALUES (?, ?, ?, ?)",
         (
             seed["name"],
             seed.get("category", "technical"),
@@ -133,12 +126,10 @@ def _ensure_prerequisites(
             ).fetchone()
             if required is None:
                 raise ValueError(
-                    f"Seed error in '{seed_topic['name']}': unknown prerequisite "
-                    f"'{required_name}'."
+                    f"Seed error in '{seed_topic['name']}': unknown prerequisite '{required_name}'."
                 )
             cursor = connection.execute(
-                "INSERT OR IGNORE INTO topic_prerequisites (topic_id, "
-                "requires_topic_id) VALUES (?, ?)",
+                "INSERT OR IGNORE INTO topic_prerequisites (topic_id, requires_topic_id) VALUES (?, ?)",
                 (topic["id"], required["id"]),
             )
             counts["prerequisites"] += cursor.rowcount

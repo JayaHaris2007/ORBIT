@@ -15,6 +15,7 @@ log = logging.getLogger("spidey.models")
 
 class ModelNotReady(RuntimeError):
     """Raised when an operation requests a model that is not loaded or has failed."""
+
     pass
 
 

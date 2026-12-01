@@ -27,8 +27,12 @@ def dummy_deps():
     deps = MagicMock(spec=AgentDeps)
     deps.local_timezone = app.LOCAL_TIMEZONE
     deps.memory_store = MagicMock()
-    deps.memory_store.create_task = MagicMock(return_value={"id": 1, "title": "Buy milk", "priority": "medium"})
-    deps.create_reminder_unified = MagicMock(return_value={"id": "rem-1", "title": "Call John", "remind_at": "2026-11-02T10:00:00Z"})
+    deps.memory_store.create_task = MagicMock(
+        return_value={"id": 1, "title": "Buy milk", "priority": "medium"}
+    )
+    deps.create_reminder_unified = MagicMock(
+        return_value={"id": "rem-1", "title": "Call John", "remind_at": "2026-11-02T10:00:00Z"}
+    )
     deps.run_learning_hook = lambda fn: None
     deps.learning_schema_initialized = MagicMock(return_value=False)
     deps.live_reminders = MagicMock(return_value=[])
@@ -67,10 +71,12 @@ def test_loop_single_tool_call_then_final_text(dummy_deps):
         "eval_duration": 400000000,
     }
 
-    mock_urlopen = MagicMock(side_effect=[
-        _fake_http_response(resp_round_1),
-        _fake_http_response(resp_round_2),
-    ])
+    mock_urlopen = MagicMock(
+        side_effect=[
+            _fake_http_response(resp_round_1),
+            _fake_http_response(resp_round_2),
+        ]
+    )
 
     with patch("urllib.request.urlopen", mock_urlopen):
         result = run_agent_loop(
@@ -109,7 +115,13 @@ def test_loop_two_chained_tool_calls(dummy_deps):
             "role": "assistant",
             "content": "",
             "tool_calls": [
-                {"id": "call_2", "function": {"name": "create_reminder", "arguments": {"title": "Review report", "when": "tomorrow 9am"}}}
+                {
+                    "id": "call_2",
+                    "function": {
+                        "name": "create_reminder",
+                        "arguments": {"title": "Review report", "when": "tomorrow 9am"},
+                    },
+                }
             ],
         }
     }
@@ -121,11 +133,13 @@ def test_loop_two_chained_tool_calls(dummy_deps):
         }
     }
 
-    mock_urlopen = MagicMock(side_effect=[
-        _fake_http_response(r1),
-        _fake_http_response(r2),
-        _fake_http_response(r3),
-    ])
+    mock_urlopen = MagicMock(
+        side_effect=[
+            _fake_http_response(r1),
+            _fake_http_response(r2),
+            _fake_http_response(r3),
+        ]
+    )
 
     with patch("urllib.request.urlopen", mock_urlopen):
         result = run_agent_loop(
@@ -167,15 +181,15 @@ def test_loop_unknown_tool_then_corrected(dummy_deps):
         }
     }
     # Round 3: Final answer
-    r3 = {
-        "message": {"role": "assistant", "content": "Done, Clean desk task is added."}
-    }
+    r3 = {"message": {"role": "assistant", "content": "Done, Clean desk task is added."}}
 
-    mock_urlopen = MagicMock(side_effect=[
-        _fake_http_response(r1),
-        _fake_http_response(r2),
-        _fake_http_response(r3),
-    ])
+    mock_urlopen = MagicMock(
+        side_effect=[
+            _fake_http_response(r1),
+            _fake_http_response(r2),
+            _fake_http_response(r3),
+        ]
+    )
 
     with patch("urllib.request.urlopen", mock_urlopen):
         result = run_agent_loop(
@@ -199,18 +213,18 @@ def test_loop_max_rounds_ends_with_honest_message(dummy_deps):
         "message": {
             "role": "assistant",
             "content": "",
-            "tool_calls": [
-                {"id": "call_loop", "function": {"name": "list_tasks", "arguments": {}}}
-            ],
+            "tool_calls": [{"id": "call_loop", "function": {"name": "list_tasks", "arguments": {}}}],
         }
     }
 
-    mock_urlopen = MagicMock(side_effect=[
-        _fake_http_response(endless_round),
-        _fake_http_response(endless_round),
-        _fake_http_response(endless_round),
-        _fake_http_response(endless_round),
-    ])
+    mock_urlopen = MagicMock(
+        side_effect=[
+            _fake_http_response(endless_round),
+            _fake_http_response(endless_round),
+            _fake_http_response(endless_round),
+            _fake_http_response(endless_round),
+        ]
+    )
 
     with patch("urllib.request.urlopen", mock_urlopen):
         result = run_agent_loop(
@@ -258,7 +272,10 @@ def test_ui_actions_in_ws_and_chat_payload(monkeypatch):
     # Mock respond_with_tools to return an AgentResult with ui_actions
     fake_result = AgentResult(
         reply="Navigating you to habits.",
-        ui_actions=[{"type": "navigate", "page": "habits", "route": "/habits"}, {"type": "refresh", "sections": ["habits"]}],
+        ui_actions=[
+            {"type": "navigate", "page": "habits", "route": "/habits"},
+            {"type": "refresh", "sections": ["habits"]},
+        ],
         provider="agent-tools",
     )
     monkeypatch.setattr(app, "respond_with_tools", lambda *args, **kwargs: fake_result)
@@ -274,7 +291,9 @@ def test_ui_actions_in_ws_and_chat_payload(monkeypatch):
     assert len(data_gen["ui_actions"]) == 2
 
     # 2. Test POST /api/chat
-    res_chat = client.post("/api/chat", json={"message": "free-form navigation request to habits", "session_id": "default"})
+    res_chat = client.post(
+        "/api/chat", json={"message": "free-form navigation request to habits", "session_id": "default"}
+    )
     assert res_chat.status_code == 200
     data_chat = res_chat.json()
     assert len(data_chat["ui_actions"]) == 2

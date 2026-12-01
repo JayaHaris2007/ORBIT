@@ -130,8 +130,16 @@ _PROFILE_TOPIC_WORDS = (
     (
         "Education",
         (
-            "education", "study", "studies", "studying", "college",
-            "diploma", "degree", "school", "qualification", "background",
+            "education",
+            "study",
+            "studies",
+            "studying",
+            "college",
+            "diploma",
+            "degree",
+            "school",
+            "qualification",
+            "background",
         ),
     ),
     (
@@ -160,15 +168,31 @@ _PROFILE_BUCKETS = (
     (
         "Education",
         (
-            "diploma", "degree", "college", "polytechnic", "b.e", "b.tech",
-            "university", "school", "graduated",
+            "diploma",
+            "degree",
+            "college",
+            "polytechnic",
+            "b.e",
+            "b.tech",
+            "university",
+            "school",
+            "graduated",
         ),
     ),
     (
         "Skills",
         (
-            "skill", "react", "javascript", "node", "python", "postgres",
-            "firebase", "supabase", "tailwind", "rest api", "learning",
+            "skill",
+            "react",
+            "javascript",
+            "node",
+            "python",
+            "postgres",
+            "firebase",
+            "supabase",
+            "tailwind",
+            "rest api",
+            "learning",
         ),
     ),
     (
@@ -178,8 +202,15 @@ _PROFILE_BUCKETS = (
     (
         "Projects",
         (
-            "project", "spidey", "assistant", "application", "website", "build",
-            "e-commerce", "client", "smart food",
+            "project",
+            "spidey",
+            "assistant",
+            "application",
+            "website",
+            "build",
+            "e-commerce",
+            "client",
+            "smart food",
         ),
     ),
     ("Light House", ("startup", "business", "company", "light house", "clients")),
@@ -259,12 +290,30 @@ def _user_name(facts: list[dict[str, Any]]) -> str:
 
 
 _THIRD_PERSON_VERBS = {
-    "prefers": "prefer", "likes": "like", "loves": "love", "wants": "want",
-    "needs": "need", "works": "work", "lives": "live", "studies": "study",
-    "enjoys": "enjoy", "uses": "use", "has": "have", "does": "do",
-    "goes": "go", "is": "are", "builds": "build", "makes": "make",
-    "plans": "plan", "knows": "know", "plays": "play", "runs": "run",
-    "keeps": "keep", "feels": "feel", "thinks": "think", "hopes": "hope",
+    "prefers": "prefer",
+    "likes": "like",
+    "loves": "love",
+    "wants": "want",
+    "needs": "need",
+    "works": "work",
+    "lives": "live",
+    "studies": "study",
+    "enjoys": "enjoy",
+    "uses": "use",
+    "has": "have",
+    "does": "do",
+    "goes": "go",
+    "is": "are",
+    "builds": "build",
+    "makes": "make",
+    "plans": "plan",
+    "knows": "know",
+    "plays": "play",
+    "runs": "run",
+    "keeps": "keep",
+    "feels": "feel",
+    "thinks": "think",
+    "hopes": "hope",
 }
 
 
@@ -277,10 +326,7 @@ def _second_person(text: str) -> str:
     # verbs adjusted once "The user" becomes "you".
     result = re.sub(
         r"\b([Yy]ou) (\w+)\b",
-        lambda match: (
-            f"{match.group(1)} "
-            f"{_THIRD_PERSON_VERBS.get(match.group(2).lower(), match.group(2))}"
-        ),
+        lambda match: f"{match.group(1)} {_THIRD_PERSON_VERBS.get(match.group(2).lower(), match.group(2))}",
         result,
     )
     # "I am developing" becomes "you're developing"; restore the capital.
@@ -343,11 +389,7 @@ def _profile_topic(normalized: str) -> str | None:
 def _profile_overview(facts: list[dict[str, Any]]) -> str:
     buckets = _profile_buckets(facts)
     name = _user_name(facts)
-    intro = (
-        f"Here's what I've got on you, {name}:"
-        if name
-        else "Here's what I've got on you:"
-    )
+    intro = f"Here's what I've got on you, {name}:" if name else "Here's what I've got on you:"
     lines: list[str] = []
     for label, _ in _PROFILE_BUCKETS:
         items = buckets.pop(label, [])
@@ -377,9 +419,7 @@ def _profile_answer(prompt: str) -> str | None:
     normalized = _app()._normalize_command(prompt).lower()
     if not normalized:
         return None
-    overview = any(
-        pattern.search(normalized) for pattern in _PROFILE_QUESTION_PATTERNS
-    )
+    overview = any(pattern.search(normalized) for pattern in _PROFILE_QUESTION_PATTERNS)
     topic = None if overview else _profile_topic(normalized)
     if not overview and topic is None:
         return None
@@ -405,9 +445,7 @@ def _memories_for_prompt(prompt: str) -> list[dict[str, Any]]:
     if len(found) >= _app().MAX_RETRIEVED_MEMORIES:
         return found
     seen = {item["id"] for item in found}
-    recent = [
-        item for item in _app().memory_store.list_memories() if item["id"] not in seen
-    ]
+    recent = [item for item in _app().memory_store.list_memories() if item["id"] not in seen]
     return [*found, *recent[: _app().MAX_RETRIEVED_MEMORIES - len(found)]]
 
 
@@ -525,8 +563,10 @@ _PAGE_ROUTES = {
     "settings": "/settings",
 }
 
+
 def _route_for_page(page: str) -> str:
     return _PAGE_ROUTES.get(page, f"/{page}")
+
 
 _PAGE_ALIASES = {
     "tasks": ("task", "tasks", "todo", "todos", "to-do", "to-dos", "to do", "to dos"),
@@ -561,12 +601,31 @@ def _parse_navigation(prompt: str) -> str | None:
     # Keep "show my tasks / habits / routines / reminders / memories / notes / learning" routed to
     # their rich list handlers so the user gets actual data instead of just "Opening ...".
     if normalized.lower().startswith("show") and target in {
-        "task", "tasks", "todo", "todos", "to-do", "to-dos", "to do", "to dos",
-        "habit", "habits",
-        "routine", "routines", "regimen", "regimens", "daily routine",
-        "reminder", "reminders",
-        "memory", "memories", "notes",
-        "learning", "roadmap", "roadmaps", "learning tracker", "study plan",
+        "task",
+        "tasks",
+        "todo",
+        "todos",
+        "to-do",
+        "to-dos",
+        "to do",
+        "to dos",
+        "habit",
+        "habits",
+        "routine",
+        "routines",
+        "regimen",
+        "regimens",
+        "daily routine",
+        "reminder",
+        "reminders",
+        "memory",
+        "memories",
+        "notes",
+        "learning",
+        "roadmap",
+        "roadmaps",
+        "learning tracker",
+        "study plan",
     }:
         return None
     for page, words in _PAGE_ALIASES.items():
@@ -579,5 +638,3 @@ def _page_for_provider(provider: str) -> str | None:
     if provider.startswith("local-navigate:"):
         return provider.split(":", 1)[1]
     return _PAGE_BY_PROVIDER.get(provider)
-
-

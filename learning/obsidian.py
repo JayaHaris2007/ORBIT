@@ -75,7 +75,7 @@ def _sanitize_filename(name: str, fallback: str = "Untitled") -> str:
     cleaned = cleaned.replace("/", " - ").replace("\\", " - ")
     cleaned = re.sub(r'[<>:"|?*\x00-\x1f]', "", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
-    return (cleaned[:96] or fallback)
+    return cleaned[:96] or fallback
 
 
 def _slug_tag(text: str) -> str:
@@ -160,11 +160,14 @@ def set_obsidian_config(
     if not resolved.is_dir():
         raise ValueError(f"Path is not a folder: {cleaned}")
 
-    sub_clean = "/".join(
-        _sanitize_filename(part, fallback=DEFAULT_SUBFOLDER)
-        for part in re.split(r"[\\/]+", str(subfolder or DEFAULT_SUBFOLDER))
-        if part.strip()
-    ) or DEFAULT_SUBFOLDER
+    sub_clean = (
+        "/".join(
+            _sanitize_filename(part, fallback=DEFAULT_SUBFOLDER)
+            for part in re.split(r"[\\/]+", str(subfolder or DEFAULT_SUBFOLDER))
+            if part.strip()
+        )
+        or DEFAULT_SUBFOLDER
+    )
 
     abs_vault = str(resolved.resolve())
     progress.set_setting(VAULT_PATH_KEY, abs_vault)
@@ -184,15 +187,20 @@ def set_obsidian_config(
     return cfg
 
 
-def update_obsidian_preferences(*, auto_idle_generate: bool | None = None, subfolder: str | None = None) -> dict[str, Any]:
+def update_obsidian_preferences(
+    *, auto_idle_generate: bool | None = None, subfolder: str | None = None
+) -> dict[str, Any]:
     if auto_idle_generate is not None:
         progress.set_setting(AUTO_IDLE_KEY, "1" if auto_idle_generate else "0")
     if subfolder is not None and subfolder.strip():
-        sub_clean = "/".join(
-            _sanitize_filename(part, fallback=DEFAULT_SUBFOLDER)
-            for part in re.split(r"[\\/]+", subfolder.strip())
-            if part.strip()
-        ) or DEFAULT_SUBFOLDER
+        sub_clean = (
+            "/".join(
+                _sanitize_filename(part, fallback=DEFAULT_SUBFOLDER)
+                for part in re.split(r"[\\/]+", subfolder.strip())
+                if part.strip()
+            )
+            or DEFAULT_SUBFOLDER
+        )
         progress.set_setting(SUBFOLDER_KEY, sub_clean)
     return get_obsidian_config()
 
@@ -210,7 +218,9 @@ def clear_obsidian_config() -> dict[str, Any]:
 def _require_vault() -> tuple[Path, str]:
     cfg = get_obsidian_config()
     if not cfg["configured"] or not cfg["vault_path"]:
-        raise ValueError("No Obsidian vault is linked yet. Link your Obsidian vault in the Learning tab first.")
+        raise ValueError(
+            "No Obsidian vault is linked yet. Link your Obsidian vault in the Learning tab first."
+        )
     vault_root = Path(cfg["vault_path"])
     if not vault_root.exists() or not vault_root.is_dir():
         raise ValueError(f"Configured Obsidian vault folder is missing: {cfg['vault_path']}")
@@ -286,12 +296,7 @@ def _merge_split_note(
     auto_block = f"---\n\n{auto_body.strip()}"
 
     if not existing_text or not existing_text.strip():
-        return (
-            f"{fm_block}\n"
-            f"# {title}\n\n"
-            f"{MY_NOTES_HEADER}\n\n\n"
-            f"{auto_block}\n"
-        )
+        return f"{fm_block}\n# {title}\n\n{MY_NOTES_HEADER}\n\n\n{auto_block}\n"
 
     text = existing_text.replace("\r\n", "\n")
 
@@ -427,9 +432,7 @@ def sync_roadmap_index(roadmap_id: int) -> dict[str, Any]:
             badge = " *(paused)*"
         ev_files = ev_rows.get(t_id) or []
         file_hint = (
-            " — " + ", ".join(f"`{Path(f['rel_path']).name}`" for f in ev_files[:3])
-            if ev_files
-            else ""
+            " — " + ", ".join(f"`{Path(f['rel_path']).name}`" for f in ev_files[:3]) if ev_files else ""
         )
         lines.append(f"- [{mark}] [[{note_stem}]]{badge}{file_hint}")
 
@@ -728,13 +731,12 @@ def _write_topic_note_from_files(
     ref_lines = ["### Your Code Files"]
     for fm in file_metas:
         meaningful_syms = [
-            s for s in (fm["symbols"] or [])
-            if s != "main" and not (s.startswith("<") and s.endswith(">"))
+            s for s in (fm["symbols"] or []) if s != "main" and not (s.startswith("<") and s.endswith(">"))
         ]
-        sym_note = f" — symbols: {', '.join(f'`{s}`' for s in meaningful_syms[:4])}" if meaningful_syms else ""
-        ref_lines.append(
-            f"- `{fm['rel_path']}` ({fm['code_lines']} lines, {fm['file_state']}){sym_note}"
+        sym_note = (
+            f" — symbols: {', '.join(f'`{s}`' for s in meaningful_syms[:4])}" if meaningful_syms else ""
         )
+        ref_lines.append(f"- `{fm['rel_path']}` ({fm['code_lines']} lines, {fm['file_state']}){sym_note}")
 
     nav_lines = ["### Connected Topics", "- Index: [[_Roadmap Index]]"]
     if topic_id is not None:
@@ -952,11 +954,7 @@ def sync_roadmap_to_obsidian(
             ev_files = json.loads(ev.get("evidence_files") or "[]")
         except Exception:
             ev_files = []
-        matched_rows = [
-            all_files[ef["rel_path"]]
-            for ef in ev_files
-            if ef.get("rel_path") in all_files
-        ]
+        matched_rows = [all_files[ef["rel_path"]] for ef in ev_files if ef.get("rel_path") in all_files]
         if not matched_rows:
             continue
         for r in matched_rows:
@@ -1100,9 +1098,7 @@ def list_obsidian_notes(roadmap_id: int | None = None) -> list[dict[str, Any]]:
         except Exception:
             item["source_files"] = []
         item["used_ai"] = bool(item.get("used_ai"))
-        item["obsidian_uri"] = (
-            build_obsidian_uri(vault_path, item["rel_note_path"]) if vault_path else None
-        )
+        item["obsidian_uri"] = build_obsidian_uri(vault_path, item["rel_note_path"]) if vault_path else None
         items.append(item)
     return items
 
@@ -1134,7 +1130,9 @@ def append_user_note(
 
     if rm is not None:
         rm_folder = _sanitize_filename(rm["name"])
-        note_path = _safe_vault_path(vault_root, subfolder, rm_folder, f"{_sanitize_filename(clean_title)}.md")
+        note_path = _safe_vault_path(
+            vault_root, subfolder, rm_folder, f"{_sanitize_filename(clean_title)}.md"
+        )
     else:
         note_path = _safe_vault_path(vault_root, subfolder, f"{_sanitize_filename(clean_title)}.md")
 
@@ -1291,7 +1289,9 @@ def search_obsidian_notes(
                 continue
             rel_path = fpath.relative_to(vault_root).as_posix()
             for sec in _split_markdown_sections(text, rel_path):
-                title_tokens = {code_rag._stem_token(t) for t in code_rag._slug_tokens(f"{rel_path} {sec['heading']}")}
+                title_tokens = {
+                    code_rag._stem_token(t) for t in code_rag._slug_tokens(f"{rel_path} {sec['heading']}")
+                }
                 tag_tokens = {code_rag._stem_token(t) for t in code_rag._slug_tokens(" ".join(sec["tags"]))}
                 body_tokens = {code_rag._stem_token(t) for t in code_rag._slug_tokens(sec["content"])}
 

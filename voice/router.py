@@ -23,6 +23,7 @@ from . import config, sentences, session, stt, text_clean, tts
 def _active_api_token() -> str:
     try:
         import app
+
         return str(getattr(app, "API_TOKEN", "") or "").strip()
     except Exception:
         return os.environ.get("ORBIT_API_TOKEN", "").strip()
@@ -82,7 +83,7 @@ _SENTENCE_BOUNDARY_RE = re.compile(r"([.!?]+(?:\s+|$)|\n+)")
 
 
 def set_chat_handler(
-    handler: Callable[[str, str | None], Coroutine[Any, Any, dict[str, Any]]] | None
+    handler: Callable[[str, str | None], Coroutine[Any, Any, dict[str, Any]]] | None,
 ) -> None:
     """Register the chat pipeline function from app.py."""
     global _CHAT_HANDLER
@@ -93,9 +94,7 @@ def get_chat_handler() -> Callable[[str, str | None], Coroutine[Any, Any, dict[s
     return _CHAT_HANDLER
 
 
-def set_stream_chat_handler(
-    handler: Callable[..., Coroutine[Any, Any, dict[str, Any]]] | None
-) -> None:
+def set_stream_chat_handler(handler: Callable[..., Coroutine[Any, Any, dict[str, Any]]] | None) -> None:
     """Register the streaming chat pipeline function from app.py."""
     global _STREAM_CHAT_HANDLER
     _STREAM_CHAT_HANDLER = handler
@@ -112,8 +111,10 @@ _live_enabled_flag: bool = False
 def _read_speak_setting() -> bool:
     try:
         from learning import progress, schema
+
         if not schema.is_initialized():
             import app
+
             if getattr(app, "DATABASE_PATH", None):
                 schema.init(app.DATABASE_PATH)
         val = progress.get_setting("voice_speak_enabled", None)
@@ -129,8 +130,10 @@ def _write_speak_setting(enabled: bool) -> None:
     _in_memory_speak_enabled = enabled
     try:
         from learning import progress, schema
+
         if not schema.is_initialized():
             import app
+
             if getattr(app, "DATABASE_PATH", None):
                 schema.init(app.DATABASE_PATH)
         progress.set_setting("voice_speak_enabled", "1" if enabled else "0")
@@ -148,6 +151,7 @@ def get_voice_settings() -> dict[str, Any]:
     if not err:
         try:
             from runtime.models import REGISTRY
+
             err = REGISTRY.errors.get("tts")
         except Exception:
             pass
@@ -158,6 +162,7 @@ def get_voice_settings() -> dict[str, Any]:
     if not engine_ready:
         try:
             from runtime.models import REGISTRY
+
             engine_ready = REGISTRY.is_ready("tts")
         except Exception:
             pass
@@ -302,9 +307,7 @@ async def websocket_voice_endpoint(websocket: WebSocket) -> None:
         if not is_speaking:
             is_speaking = True
             await send_state(session.VState.SPEAKING)
-        audio_array = await asyncio.to_thread(
-            tts_engine.synthesize, sent, voice_sess.cancel
-        )
+        audio_array = await asyncio.to_thread(tts_engine.synthesize, sent, voice_sess.cancel)
         if audio_array is None or voice_sess.cancel.is_set():
             return False
         wav_data = tts.audio_to_wav_bytes(audio_array, sample_rate=config.SAMPLE_RATE)
@@ -445,9 +448,7 @@ async def websocket_voice_endpoint(websocket: WebSocket) -> None:
                 partial_accum += delta
                 raw_stream_buf += delta
                 with contextlib.suppress(Exception):
-                    await websocket.send_text(
-                        json.dumps({"type": "reply_partial", "text": partial_accum})
-                    )
+                    await websocket.send_text(json.dumps({"type": "reply_partial", "text": partial_accum}))
                 if tts_worker is not None:
                     for ready_sent in _drain_ready_sentences(force_flush=False):
                         await sent_queue.put(ready_sent)

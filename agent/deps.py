@@ -42,4 +42,3 @@ class AgentDeps:
     # Fallback LLM generation without tools
     generate_response: Callable[..., str]
     token_budget: Callable[[str], int]
-

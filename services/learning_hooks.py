@@ -34,9 +34,7 @@ def _fallback_llm_for_learning(title: str, topics) -> str | None:
     """Ask the local model to name the best topic; skip when not loaded."""
     if not _app()._llm_available():
         return None
-    numbered = "\n".join(
-        f"{index}. {topic['name']}" for index, topic in enumerate(topics, 1)
-    )
+    numbered = "\n".join(f"{index}. {topic['name']}" for index, topic in enumerate(topics, 1))
     prompt = (
         "Pick the single learning topic from the list below that best "
         "matches this task title. Reply with only the exact topic name, "
@@ -102,7 +100,11 @@ def _notify_new_code_suggestions(sync_results: list[dict]) -> None:
 
         if a.is_frontend_active():
             active_cid = a.get_active_frontend_chat_id()
-            if active_cid and a.memory_store.chat_exists(active_cid) and not a.memory_store.get_external_session(active_cid):
+            if (
+                active_cid
+                and a.memory_store.chat_exists(active_cid)
+                and not a.memory_store.get_external_session(active_cid)
+            ):
                 target_chat = active_cid
             else:
                 chat_ids = a.memory_store.list_local_chat_ids()
@@ -164,17 +166,17 @@ def _weekly_learning_nudge(provider: str = "local") -> None:
         if provider == "discord":
             if frontend_open:
                 return
-            chat_ids = [
-                chat["id"] for chat in a.memory_store.list_external_chats("discord")
-            ]
+            chat_ids = [chat["id"] for chat in a.memory_store.list_external_chats("discord")]
         else:
             if not frontend_open:
-                chat_ids = [
-                    chat["id"] for chat in a.memory_store.list_external_chats("discord")
-                ]
+                chat_ids = [chat["id"] for chat in a.memory_store.list_external_chats("discord")]
             else:
                 active_cid = a.get_active_frontend_chat_id()
-                if active_cid and a.memory_store.chat_exists(active_cid) and not a.memory_store.get_external_session(active_cid):
+                if (
+                    active_cid
+                    and a.memory_store.chat_exists(active_cid)
+                    and not a.memory_store.get_external_session(active_cid)
+                ):
                     chat_ids = [active_cid]
                 else:
                     chat_ids = a.memory_store.list_local_chat_ids()[:1]
@@ -195,10 +197,11 @@ def _schedule_weekly_learning_nudge(provider: str = "local") -> None:
     try:
         _app().reminder_scheduler.add_job(
             _app()._weekly_learning_nudge,
-            CronTrigger(day_of_week="mon", hour=9, minute=0,
-                        timezone=_app().LOCAL_TIMEZONE),
+            CronTrigger(day_of_week="mon", hour=9, minute=0, timezone=_app().LOCAL_TIMEZONE),
             args=[provider],
-            id=WEEKLY_LEARNING_NUDGE_JOB if provider == "local" else f"{WEEKLY_LEARNING_NUDGE_JOB}-{provider}",
+            id=WEEKLY_LEARNING_NUDGE_JOB
+            if provider == "local"
+            else f"{WEEKLY_LEARNING_NUDGE_JOB}-{provider}",
             replace_existing=True,
         )
     except Exception as error:  # pragma: no cover - defensive
@@ -225,5 +228,3 @@ def init_learning_module(provider: str = "local") -> bool:
     except Exception as error:  # pragma: no cover - defensive
         _app().LOGGER.debug("Learning module init skipped: %s", error)
         return False
-
-

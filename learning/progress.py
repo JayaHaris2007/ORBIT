@@ -20,10 +20,12 @@ from typing import Any
 
 try:
     from rapidfuzz import fuzz as _rf_fuzz
+
     if not isinstance(_rf_fuzz.partial_ratio("a", "a"), (int, float)):
         raise ImportError
     fuzz = _rf_fuzz
 except Exception:
+
     class _FallbackFuzz:
         @staticmethod
         def ratio(s1: str, s2: str) -> float:
@@ -83,23 +85,19 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def log_activity(
-    topic_id: int, task_id: int | None, kind: str
-) -> int | None:
+def log_activity(topic_id: int, task_id: int | None, kind: str) -> int | None:
     """Record one learning event, deduplicating (topic, task, kind)."""
     if kind not in schema.ACTIVITY_KINDS:
         raise ValueError(f"Unknown activity kind: {kind}")
     with schema.connect() as connection:
         duplicate = connection.execute(
-            "SELECT id FROM learning_activities WHERE topic_id = ? "
-            "AND task_id IS ? AND kind = ? LIMIT 1",
+            "SELECT id FROM learning_activities WHERE topic_id = ? AND task_id IS ? AND kind = ? LIMIT 1",
             (topic_id, task_id, kind),
         ).fetchone()
         if duplicate is not None:
             return None
         cursor = connection.execute(
-            "INSERT INTO learning_activities (topic_id, task_id, kind, "
-            "created_at) VALUES (?, ?, ?, ?)",
+            "INSERT INTO learning_activities (topic_id, task_id, kind, created_at) VALUES (?, ?, ?, ?)",
             (topic_id, task_id, kind, _now()),
         )
         return int(cursor.lastrowid)
@@ -107,24 +105,19 @@ def log_activity(
 
 def touch_topic(topic_id: int) -> None:
     with schema.connect() as connection:
-        connection.execute(
-            "UPDATE topics SET updated_at = ? WHERE id = ?", (_now(), topic_id)
-        )
+        connection.execute("UPDATE topics SET updated_at = ? WHERE id = ?", (_now(), topic_id))
 
 
 def on_linked_task_completed(topic_id: int, task_id: int) -> None:
     """Completion rule: log the event and move the topic to 'learning'."""
     log_activity(topic_id, task_id, "completed")
     with schema.connect() as connection:
-        topic = connection.execute(
-            "SELECT status FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()
+        topic = connection.execute("SELECT status FROM topics WHERE id = ?", (topic_id,)).fetchone()
         if topic is None:
             return
         if topic["status"] in ("not_started", "on_hold"):
             connection.execute(
-                "UPDATE topics SET status = 'learning', updated_at = ? "
-                "WHERE id = ?",
+                "UPDATE topics SET status = 'learning', updated_at = ? WHERE id = ?",
                 (_now(), topic_id),
             )
         else:
@@ -138,8 +131,7 @@ def on_task_completed_links(task_id: int) -> list[int]:
     """Apply the completion rule to every confirmed link of a task."""
     with schema.connect() as connection:
         rows = connection.execute(
-            "SELECT topic_id FROM task_topic_links "
-            "WHERE task_id = ? AND state = 'confirmed'",
+            "SELECT topic_id FROM task_topic_links WHERE task_id = ? AND state = 'confirmed'",
             (task_id,),
         ).fetchall()
     topic_ids = [row["topic_id"] for row in rows]
@@ -153,9 +145,7 @@ def set_topic_status(topic_id: int, status: str) -> bool:
     if status not in schema.TOPIC_STATUSES:
         raise ValueError(f"Unknown topic status: {status}")
     with schema.connect() as connection:
-        topic = connection.execute(
-            "SELECT status FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()
+        topic = connection.execute("SELECT status FROM topics WHERE id = ?", (topic_id,)).fetchone()
         if topic is None:
             return False
         connection.execute(
@@ -174,9 +164,7 @@ def set_topic_status(topic_id: int, status: str) -> bool:
     return True
 
 
-def find_topic(
-    reference: str, roadmap_id: int | None = None
-) -> dict[str, Any] | None:
+def find_topic(reference: str, roadmap_id: int | None = None) -> dict[str, Any] | None:
     """Best topic for a spoken reference: exact name/alias, else fuzzy."""
     raw_ref = reference.strip().lower()
     cleaned_ref = _clean_lookup_ref(reference)
@@ -293,9 +281,7 @@ def topic_available(topic_id: int) -> bool:
 def roadmap_summaries() -> list[dict[str, Any]]:
     """Every roadmap with topic counts, percent complete, and a next hint."""
     with schema.connect() as connection:
-        roadmaps = connection.execute(
-            "SELECT * FROM roadmaps ORDER BY id"
-        ).fetchall()
+        roadmaps = connection.execute("SELECT * FROM roadmaps ORDER BY id").fetchall()
         summaries = []
         for roadmap in roadmaps:
             counts = connection.execute(
@@ -349,9 +335,7 @@ def next_topic_for_roadmap(connection, roadmap_id: int) -> str | None:
     return rows[0]["name"] if rows else None
 
 
-def next_topics(
-    limit: int = NEXT_TOPIC_LIMIT, roadmap_id: int | None = None
-) -> list[dict[str, Any]]:
+def next_topics(limit: int = NEXT_TOPIC_LIMIT, roadmap_id: int | None = None) -> list[dict[str, Any]]:
     """Recommended next topics with a short reason each."""
     with schema.connect() as connection:
         return _available_candidates(connection, roadmap_id, limit=limit)
@@ -420,9 +404,7 @@ def overall_progress() -> dict[str, Any]:
         ).fetchone()
         total = totals["total"] or 0
         done = totals["done"] or 0
-        roadmap_count = connection.execute(
-            "SELECT COUNT(*) AS n FROM roadmaps"
-        ).fetchone()["n"]
+        roadmap_count = connection.execute("SELECT COUNT(*) AS n FROM roadmaps").fetchone()["n"]
         per_roadmap = [
             {
                 "roadmap_id": item["id"],
@@ -496,15 +478,11 @@ def list_task_links(state: str = "suggested") -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def update_task_link(
-    link_id: int, state: str, topic_id: int | None = None
-) -> dict[str, Any]:
+def update_task_link(link_id: int, state: str, topic_id: int | None = None) -> dict[str, Any]:
     if state not in schema.LINK_STATES:
         raise ValueError(f"'state' must be one of {schema.LINK_STATES}.")
     with schema.connect() as connection:
-        link = connection.execute(
-            "SELECT * FROM task_topic_links WHERE id = ?", (link_id,)
-        ).fetchone()
+        link = connection.execute("SELECT * FROM task_topic_links WHERE id = ?", (link_id,)).fetchone()
         if link is None:
             raise ValueError("Link not found.")
         resolved_topic_id = topic_id or link["topic_id"]
@@ -522,16 +500,13 @@ def update_task_link(
             connection.execute("DELETE FROM task_topic_links WHERE id = ?", (link_id,))
             link_id = dup["id"]
         connection.execute(
-            "UPDATE task_topic_links SET state = ?, topic_id = ?, source = ? "
-            "WHERE id = ?",
+            "UPDATE task_topic_links SET state = ?, topic_id = ?, source = ? WHERE id = ?",
             (state, resolved_topic_id, source, link_id),
         )
     if state == "confirmed":
         log_activity(resolved_topic_id, link["task_id"], "planned")
     with schema.connect() as connection:
-        row = connection.execute(
-            "SELECT * FROM task_topic_links WHERE id = ?", (link_id,)
-        ).fetchone()
+        row = connection.execute("SELECT * FROM task_topic_links WHERE id = ?", (link_id,)).fetchone()
     return dict(row)
 
 
@@ -559,9 +534,7 @@ def _topic_payload(topic: dict[str, Any]) -> dict[str, Any]:
 
 def get_roadmap(roadmap_id: int) -> dict[str, Any] | None:
     with schema.connect() as connection:
-        row = connection.execute(
-            "SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)
-        ).fetchone()
+        row = connection.execute("SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)).fetchone()
         if row is None:
             return None
         roadmap = dict(row)
@@ -580,9 +553,7 @@ def get_roadmap(roadmap_id: int) -> dict[str, Any] | None:
     return roadmap
 
 
-def create_roadmap(
-    name: str, category: str = "technical", description: str = ""
-) -> dict[str, Any]:
+def create_roadmap(name: str, category: str = "technical", description: str = "") -> dict[str, Any]:
     clean_name = name.strip()
     if not clean_name:
         raise ValueError("Roadmap name cannot be empty.")
@@ -597,21 +568,16 @@ def create_roadmap(
         if existing is not None:
             raise ValueError("A roadmap with that name already exists.")
         cursor = connection.execute(
-            "INSERT INTO roadmaps (name, category, description, created_at) "
-            "VALUES (?, ?, ?, ?)",
+            "INSERT INTO roadmaps (name, category, description, created_at) VALUES (?, ?, ?, ?)",
             (clean_name, cat, description.strip(), _now()),
         )
-        row = connection.execute(
-            "SELECT * FROM roadmaps WHERE id = ?", (cursor.lastrowid,)
-        ).fetchone()
+        row = connection.execute("SELECT * FROM roadmaps WHERE id = ?", (cursor.lastrowid,)).fetchone()
     return dict(row)
 
 
 def update_roadmap(roadmap_id: int, **updates: Any) -> dict[str, Any]:
     with schema.connect() as connection:
-        existing = connection.execute(
-            "SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)
-        ).fetchone()
+        existing = connection.execute("SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)).fetchone()
         if existing is None:
             raise ValueError("Roadmap not found.")
         fields: list[str] = []
@@ -626,17 +592,13 @@ def update_roadmap(roadmap_id: int, **updates: Any) -> dict[str, Any]:
                 f"UPDATE roadmaps SET {', '.join(fields)} WHERE id = ?",
                 values,
             )
-        row = connection.execute(
-            "SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)
-        ).fetchone()
+        row = connection.execute("SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)).fetchone()
     return dict(row)
 
 
 def delete_roadmap(roadmap_id: int) -> None:
     with schema.connect() as connection:
-        row = connection.execute(
-            "SELECT id FROM roadmaps WHERE id = ?", (roadmap_id,)
-        ).fetchone()
+        row = connection.execute("SELECT id FROM roadmaps WHERE id = ?", (roadmap_id,)).fetchone()
         if row is None:
             raise ValueError("Roadmap not found.")
         connection.execute("DELETE FROM roadmaps WHERE id = ?", (roadmap_id,))
@@ -659,9 +621,7 @@ def create_topic(
     stat = status if status in schema.TOPIC_STATUSES else "not_started"
     req_ids = list(requires_topic_ids or [])
     with schema.connect() as connection:
-        rm = connection.execute(
-            "SELECT id FROM roadmaps WHERE id = ?", (roadmap_id,)
-        ).fetchone()
+        rm = connection.execute("SELECT id FROM roadmaps WHERE id = ?", (roadmap_id,)).fetchone()
         if rm is None:
             raise ValueError("Roadmap not found.")
         clash = connection.execute(
@@ -698,9 +658,7 @@ def create_topic(
                 "INSERT OR IGNORE INTO topic_prerequisites (topic_id, requires_topic_id) VALUES (?, ?)",
                 (topic_id, req_id),
             )
-        row = connection.execute(
-            "SELECT * FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()
+        row = connection.execute("SELECT * FROM topics WHERE id = ?", (topic_id,)).fetchone()
     if stat == "learning":
         log_activity(topic_id, None, "started")
     elif stat == "completed":
@@ -710,9 +668,7 @@ def create_topic(
 
 def update_topic(topic_id: int, **updates: Any) -> dict[str, Any]:
     with schema.connect() as connection:
-        existing = connection.execute(
-            "SELECT * FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()
+        existing = connection.execute("SELECT * FROM topics WHERE id = ?", (topic_id,)).fetchone()
         if existing is None:
             raise ValueError("Topic not found.")
         topic = dict(existing)
@@ -730,9 +686,7 @@ def update_topic(topic_id: int, **updates: Any) -> dict[str, Any]:
                 f"UPDATE topics SET {', '.join(fields)}, updated_at = ? WHERE id = ?",
                 values,
             )
-        row = connection.execute(
-            "SELECT * FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()
+        row = connection.execute("SELECT * FROM topics WHERE id = ?", (topic_id,)).fetchone()
     new_status = updates.get("status")
     if new_status and new_status != topic["status"]:
         if new_status == "learning":
@@ -746,17 +700,13 @@ def update_topic(topic_id: int, **updates: Any) -> dict[str, Any]:
 
 def delete_topic(topic_id: int) -> None:
     with schema.connect() as connection:
-        row = connection.execute(
-            "SELECT id FROM topics WHERE id = ?", (topic_id,)
-        ).fetchone()
+        row = connection.execute("SELECT id FROM topics WHERE id = ?", (topic_id,)).fetchone()
         if row is None:
             raise ValueError("Topic not found.")
         connection.execute("DELETE FROM topics WHERE id = ?", (topic_id,))
 
 
-def list_topics(
-    roadmap_id: int | None = None, status: str | None = None
-) -> list[dict[str, Any]]:
+def list_topics(roadmap_id: int | None = None, status: str | None = None) -> list[dict[str, Any]]:
     query = (
         "SELECT t.*, r.name AS roadmap_name, r.category AS roadmap_category "
         "FROM topics AS t JOIN roadmaps AS r ON r.id = t.roadmap_id"
@@ -786,9 +736,7 @@ def list_topics(
 
 def get_setting(key: str, default: str | None = None) -> str | None:
     with schema.connect() as connection:
-        row = connection.execute(
-            "SELECT value FROM learning_settings WHERE key = ?", (key,)
-        ).fetchone()
+        row = connection.execute("SELECT value FROM learning_settings WHERE key = ?", (key,)).fetchone()
     return row["value"] if row is not None else default
 
 
@@ -1013,7 +961,9 @@ def parse_learning_path_input(
 
         for ln in body_lines:
             # Skip trailing instructions like "i need like if i give input..."
-            if len(ln) > 75 and re.search(r"\b(?:i\s+need|automatically|sub\s*topics|learning\s+path)\b", ln, re.IGNORECASE):
+            if len(ln) > 75 and re.search(
+                r"\b(?:i\s+need|automatically|sub\s*topics|learning\s+path)\b", ln, re.IGNORECASE
+            ):
                 continue
             item = _clean_subtopic_line(ln)
             if item:
@@ -1091,7 +1041,10 @@ def import_learning_path(
     if existing and existing["name"].lower() == roadmap_name.lower():
         roadmap_id = int(existing["id"])
     else:
-        desc = description.strip() or f"Structured learning path for {roadmap_name} ({len(final_topics)} sub-topics)."
+        desc = (
+            description.strip()
+            or f"Structured learning path for {roadmap_name} ({len(final_topics)} sub-topics)."
+        )
         rm = create_roadmap(roadmap_name, category=cat, description=desc)
         roadmap_id = int(rm["id"])
         created_roadmap = True
@@ -1120,4 +1073,3 @@ def import_learning_path(
         "skipped_topics": skipped_topics,
         "topic_count": len(full_roadmap.get("topics", [])),
     }
-

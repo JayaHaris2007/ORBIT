@@ -37,7 +37,7 @@ def _create_sample_code_folder(folder: Path) -> Path:
         "using namespace std;\n\n"
         "int main() {\n"
         "    int level = 1;\n"
-        "    cout << \"ORBIT C++ workspace ready, level \" << level << endl;\n"
+        '    cout << "ORBIT C++ workspace ready, level " << level << endl;\n'
         "    return 0;\n"
         "}\n",
         encoding="utf-8",
@@ -51,7 +51,7 @@ def _create_sample_code_folder(folder: Path) -> Path:
         "        if (i % 2 == 0) sum += i;\n"
         "        i++;\n"
         "    }\n"
-        "    cout << \"Even sum: \" << sum << endl;\n"
+        '    cout << "Even sum: " << sum << endl;\n'
         "    return 0;\n"
         "}\n",
         encoding="utf-8",
@@ -279,7 +279,9 @@ def main() -> None:
         summary = seed_demo_database(args.db_path, DEMO_CODE_FOLDER)
         print(f"[ok] Seeded ORBIT demo workspace: {summary}")
         print(f"[ok] Sample practice folder linked: {DEMO_CODE_FOLDER}")
-        print("[tip] When done recording, restore your real data with: python scripts/seed_demo_data.py --restore")
+        print(
+            "[tip] When done recording, restore your real data with: python scripts/seed_demo_data.py --restore"
+        )
 
 
 if __name__ == "__main__":

@@ -40,10 +40,12 @@ def test_fallback_llm_for_learning_regression_and_error_handling(monkeypatch):
         url = req.full_url if hasattr(req, "full_url") else str(req)
         if "/api/tags" in url:
             return _make_mock_response({"models": [{"name": app.OLLAMA_MODEL}]})
-        return _make_mock_response({
-            "message": {"role": "assistant", "content": "Python Async"},
-            "done_reason": "stop",
-        })
+        return _make_mock_response(
+            {
+                "message": {"role": "assistant", "content": "Python Async"},
+                "done_reason": "stop",
+            }
+        )
 
     monkeypatch.setattr(app, "_ollama_ready", False)
     monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen_success)
@@ -64,6 +66,7 @@ def test_fallback_llm_for_learning_regression_and_error_handling(monkeypatch):
 
 def test_app_startup_and_rules_first_with_ollama_down(temp_db, monkeypatch):
     """When Ollama is down: health reports unreachable, rules-first tasks succeed, and chat falls back gracefully."""
+
     def mock_urlopen_down(req, timeout=None):
         raise urllib.error.URLError("Connection refused")
 
@@ -126,10 +129,12 @@ def test_ollama_recovery_without_server_restart(temp_db, monkeypatch):
         url = req.full_url if hasattr(req, "full_url") else str(req)
         if "/api/tags" in url:
             return _make_mock_response({"models": [{"name": app.OLLAMA_MODEL}]})
-        return _make_mock_response({
-            "message": {"role": "assistant", "content": "Hello! I am back online."},
-            "done_reason": "stop",
-        })
+        return _make_mock_response(
+            {
+                "message": {"role": "assistant", "content": "Hello! I am back online."},
+                "done_reason": "stop",
+            }
+        )
 
     monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen_up)
 
@@ -166,6 +171,7 @@ def test_build_context_called_with_none_tokenizer(temp_db, monkeypatch):
 
     # 2. Discord path check: verify discord_bot passes None
     bot_calls = []
+
     def spy_bot_context(cid, tokenizer, prompt, *args, **kwargs):
         bot_calls.append(tokenizer)
         return []
