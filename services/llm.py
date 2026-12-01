@@ -362,6 +362,7 @@ _PRODUCTIVITY_CUE_RE = re.compile(
     r"skills?|practice\w*|problem\w*|interview\w*|exercise\w*|quiz|algorithm\w*|"
     r"main\s+page|dashboard|page|app|nothing|there|pending|"
     r"completed|done|list|folder|code|coding|coded|file|files|cpp|dsa|roadmap\w*|"
+    r"obsidian|vault|learning\s+mode|study\s+mode|study\s+session|"
     r"python|java|javascript|typescript|rust|sql|react)\b",
     re.IGNORECASE,
 )
@@ -410,6 +411,18 @@ def _productivity_context(prompt: str, history: list[dict[str, Any]] | None = No
             for r in reminders[:6]
         )
     try:
+        routine_steps = _app().memory_store.list_today_routine_steps(target_date=today)
+        if routine_steps:
+            lines.append("Today's scheduled routine steps:")
+            for rs in routine_steps[:12]:
+                status = "done" if rs["completed_today"] else "pending"
+                note = f" — {rs['notes']}" if rs.get("notes") else ""
+                lines.append(
+                    f"- {rs['time_label']} {rs['title']} ({rs['routine_name']}, {rs['schedule_label']}, {status}){note}"
+                )
+    except Exception:
+        pass
+    try:
         stats = _app().memory_store.get_gamification()
         xp = int(stats.get("xp") or 0)
         streak = int(stats.get("global_streak") or 0)
@@ -419,13 +432,28 @@ def _productivity_context(prompt: str, history: list[dict[str, Any]] | None = No
     lines.extend(_app()._learning_digest())
     if _app().learning_schema.is_initialized():
         try:
-            from learning import code_rag
+            from learning import code_rag, learning_mode, obsidian
 
+            lm_status = learning_mode.get_learning_mode_status()
+            if lm_status.get("active"):
+                touched = lm_status.get("touched_files") or []
+                lines.append(
+                    f"Learning Mode: ON (active for {lm_status.get('roadmap_name') or 'linked folders'}, "
+                    f"{lm_status.get('elapsed_minutes', 0)} min elapsed, {len(touched)} file(s) edited)."
+                )
             rag_ctx = code_rag.build_rag_prompt_context(
                 prompt, embed=_app().memory_store.embed, limit=3, history=history
             )
             if rag_ctx:
                 lines.append(rag_ctx)
+            obs_hits = obsidian.search_obsidian_notes(prompt, limit=2)
+            if obs_hits:
+                obs_lines = ["Relevant notes from the user's Obsidian vault:"]
+                for hit in obs_hits:
+                    obs_lines.append(
+                        f"- [{hit['rel_path']} — {hit['heading']}]: {hit['content'][:320]}"
+                    )
+                lines.append("\n".join(obs_lines))
         except Exception:
             pass
     return "\n".join(lines)
@@ -723,6 +751,8 @@ def _build_local_command_ui_actions(provider: str) -> tuple[str | None, list[dic
         ui_actions.append({"type": "refresh", "sections": ["reminders"]})
     elif provider == "local-learning":
         ui_actions.append({"type": "refresh", "sections": ["learning", "gamification"]})
+    elif provider == "local-routines":
+        ui_actions.append({"type": "refresh", "sections": ["routines", "gamification"]})
     return nav, ui_actions
 
 

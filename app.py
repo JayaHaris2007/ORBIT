@@ -353,6 +353,9 @@ async def lifespan(_: FastAPI):
 
         await asyncio.to_thread(load_all_models_eager, generation_lock=generation_lock)
         _restore_reminders(provider="local")
+        from services.routines import restore_routine_schedules
+
+        restore_routine_schedules()
         init_learning_module("local")
         schedule_proactive_coach("local")
         purge_voice_tmp()
@@ -503,6 +506,7 @@ from routers.chat import (  # noqa: E402, F401
     websocket_agent_endpoint,
 )
 from routers.health import health, router as health_router  # noqa: E402, F401
+from routers.routines import router as routines_router  # noqa: E402, F401
 from routers.productivity import (  # noqa: E402, F401
     ReminderCreatePayload,
     ReminderUpdatePayload,
@@ -585,6 +589,7 @@ app.include_router(voice_ws_router)
 app.include_router(health_router)
 app.include_router(chat_router)
 app.include_router(productivity_router)
+app.include_router(routines_router)
 
 
 def parse_arguments() -> argparse.Namespace:

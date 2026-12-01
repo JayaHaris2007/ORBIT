@@ -186,5 +186,28 @@ class ConfirmationManager:
                 [{"type": "refresh", "sections": ["learning"]}],
             )
 
+        elif tool == "delete_routine":
+            if target_id is not None:
+                from services import routines as routine_svc
+
+                existing = deps.memory_store.get_routine(int(target_id))
+                routine_svc.unschedule_routine(existing)
+                deps.memory_store.delete_routine(int(target_id))
+            return (
+                f"Routine '{target_name}' has been deleted.",
+                [{"type": "refresh", "sections": ["routines"]}],
+            )
+
+        elif tool == "delete_routine_step":
+            if target_id is not None:
+                from services import routines as routine_svc
+
+                routine_svc.unschedule_routine_step(int(target_id))
+                deps.memory_store.delete_routine_step(int(target_id))
+            return (
+                f"Routine step '{target_name}' has been deleted.",
+                [{"type": "refresh", "sections": ["routines"]}],
+            )
+
         return f"Completed {action.summary}.", []
 

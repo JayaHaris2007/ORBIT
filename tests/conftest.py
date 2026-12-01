@@ -30,6 +30,7 @@ def isolate_app_environment(temp_db, monkeypatch):
     """Ensure all app.py operations use the temporary SQLite database and never touch assistant.db."""
     monkeypatch.setattr(app, "DATABASE_PATH", temp_db.database_path)
     monkeypatch.setattr(app, "memory_store", temp_db)
+    monkeypatch.setattr(app.agent_deps, "memory_store", temp_db)
 
     # Mock the APScheduler instance to avoid spawning unneeded background threads during testing
     mock_scheduler = MagicMock()

@@ -221,6 +221,42 @@ class MemoryStore:
                 );
                 CREATE INDEX IF NOT EXISTS reminder_delivery_targets_idx
                     ON reminder_delivery_targets(reminder_id);
+                CREATE TABLE IF NOT EXISTS routines (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    icon TEXT NOT NULL DEFAULT 'CalendarClock',
+                    active INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS routine_steps (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    routine_id INTEGER NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+                    title TEXT NOT NULL,
+                    notes TEXT NOT NULL DEFAULT '',
+                    time_of_day TEXT NOT NULL,
+                    schedule_type TEXT NOT NULL DEFAULT 'daily'
+                        CHECK(schedule_type IN ('daily', 'weekdays', 'interval')),
+                    days_of_week TEXT NOT NULL DEFAULT '[]',
+                    interval_days INTEGER NOT NULL DEFAULT 1 CHECK(interval_days > 0),
+                    start_date TEXT NOT NULL,
+                    end_date TEXT,
+                    active INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS routine_steps_routine_idx
+                    ON routine_steps(routine_id, time_of_day);
+                CREATE TABLE IF NOT EXISTS routine_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    step_id INTEGER NOT NULL REFERENCES routine_steps(id) ON DELETE CASCADE,
+                    log_date TEXT NOT NULL,
+                    completed_at TEXT NOT NULL,
+                    UNIQUE(step_id, log_date)
+                );
+                CREATE INDEX IF NOT EXISTS routine_logs_date_idx
+                    ON routine_logs(log_date, step_id);
                 DELETE FROM messages
                 WHERE role = 'assistant'
                   AND EXISTS (
@@ -1148,6 +1184,9 @@ class MemoryStore:
             "external_sessions",
             "reminder_delivery_targets",
             "reminders",
+            "routine_logs",
+            "routine_steps",
+            "routines",
             "conversations",
             "memories",
             "tasks",
@@ -1156,6 +1195,8 @@ class MemoryStore:
             "learning_code_chunks_fts",
             "learning_code_chunks",
             "topic_code_evidence",
+            "obsidian_note_records",
+            "learning_sessions",
             "learning_code_files",
             "learning_folders",
             "learning_activities",
@@ -1183,5 +1224,517 @@ class MemoryStore:
                     (_now(),),
                 )
         return deleted_counts
+
+    # ------------------------------------------------------------------
+    # Routines (multi-step schedules with weekday/time/interval support)
+    # ------------------------------------------------------------------
+
+    _WEEKDAY_CANON = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    _WEEKDAY_LABELS = {
+        "mon": "Mon",
+        "tue": "Tue",
+        "wed": "Wed",
+        "thu": "Thu",
+        "fri": "Fri",
+        "sat": "Sat",
+        "sun": "Sun",
+    }
+    _WEEKDAY_ALIASES = {
+        "m": "mon", "mon": "mon", "monday": "mon", "mondays": "mon",
+        "tu": "tue", "tue": "tue", "tues": "tue", "tuesday": "tue", "tuesdays": "tue",
+        "w": "wed", "wed": "wed", "weds": "wed", "wednesday": "wed", "wednesdays": "wed",
+        "th": "thu", "thu": "thu", "thur": "thu", "thurs": "thu", "thursday": "thu", "thursdays": "thu",
+        "f": "fri", "fri": "fri", "friday": "fri", "fridays": "fri",
+        "sa": "sat", "sat": "sat", "saturday": "sat", "saturdays": "sat",
+        "su": "sun", "sun": "sun", "sunday": "sun", "sundays": "sun",
+    }
+
+    @classmethod
+    def normalize_time_of_day(cls, raw: str | None) -> str:
+        """Normalize '8 AM', '9:30 pm', '21:00', 'morning', 'night' into 24h 'HH:MM'."""
+        text = str(raw or "").strip().lower()
+        presets = {
+            "morning": "08:00",
+            "breakfast": "08:30",
+            "after breakfast": "09:00",
+            "noon": "12:00",
+            "lunch": "13:00",
+            "after lunch": "13:30",
+            "afternoon": "15:00",
+            "evening": "19:00",
+            "dinner": "20:30",
+            "after dinner": "21:00",
+            "night": "22:00",
+            "bedtime": "22:30",
+            "before sleep": "22:30",
+            "before bed": "22:30",
+        }
+        if not text:
+            return "09:00"
+        if text in presets:
+            return presets[text]
+        m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", text)
+        if not m:
+            raise ValueError(f"Invalid time of day '{raw}'. Use HH:MM or e.g. '8:00 AM', '9 PM'.")
+        hour = int(m.group(1))
+        minute = int(m.group(2) or 0)
+        ampm = m.group(3)
+        if ampm == "am":
+            if hour == 12:
+                hour = 0
+        elif ampm == "pm":
+            if hour < 12:
+                hour += 12
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ValueError(f"Time '{raw}' is out of range.")
+        return f"{hour:02d}:{minute:02d}"
+
+    @classmethod
+    def format_time_12h(cls, hhmm: str) -> str:
+        try:
+            h, m = map(int, hhmm.split(":"))
+            suffix = "AM" if h < 12 else "PM"
+            h12 = h % 12 or 12
+            return f"{h12}:{m:02d} {suffix}"
+        except Exception:
+            return hhmm
+
+    @classmethod
+    def normalize_days_of_week(cls, raw: Any) -> list[str]:
+        """Normalize weekday inputs into ordered canonical 3-letter codes ['mon', 'wed', 'fri']."""
+        if raw is None:
+            return []
+        if isinstance(raw, str):
+            low = raw.strip().lower()
+            if not low:
+                return []
+            if low in {"daily", "every day", "everyday", "all"}:
+                return list(cls._WEEKDAY_CANON)
+            if low in {"weekdays", "weekday", "mon-fri", "monday to friday"}:
+                return ["mon", "tue", "wed", "thu", "fri"]
+            if low in {"weekends", "weekend", "sat-sun"}:
+                return ["sat", "sun"]
+            if low == "mwf":
+                return ["mon", "wed", "fri"]
+            if low in {"tts", "tth"}:
+                return ["tue", "thu", "sat"] if low == "tts" else ["tue", "thu"]
+            tokens = re.split(r"[\s,/&+]+|\band\b", low)
+        elif isinstance(raw, (list, tuple, set)):
+            tokens = [str(item).strip().lower() for item in raw]
+        else:
+            return []
+
+        found: set[str] = set()
+        for tok in tokens:
+            tok = tok.strip(" .;,")
+            if not tok:
+                continue
+            if tok in cls._WEEKDAY_ALIASES:
+                found.add(cls._WEEKDAY_ALIASES[tok])
+        return [d for d in cls._WEEKDAY_CANON if d in found]
+
+    @classmethod
+    def is_step_due_on(cls, step: dict[str, Any], target_iso: str) -> bool:
+        """Return True if a routine step is scheduled for target_iso (YYYY-MM-DD)."""
+        if not step.get("active", True):
+            return False
+        try:
+            target_d = datetime.strptime(target_iso, "%Y-%m-%d").date()
+            start_d = datetime.strptime(str(step.get("start_date") or target_iso)[:10], "%Y-%m-%d").date()
+        except ValueError:
+            return False
+        if target_d < start_d:
+            return False
+        end_raw = step.get("end_date")
+        if end_raw:
+            try:
+                end_d = datetime.strptime(str(end_raw)[:10], "%Y-%m-%d").date()
+                if target_d > end_d:
+                    return False
+            except ValueError:
+                pass
+        sched = str(step.get("schedule_type") or "daily").lower()
+        if sched == "daily":
+            return True
+        if sched == "weekdays":
+            days = step.get("days_of_week") or []
+            if isinstance(days, str):
+                try:
+                    days = json.loads(days)
+                except Exception:
+                    days = cls.normalize_days_of_week(days)
+            day_code = cls._WEEKDAY_CANON[target_d.weekday()]
+            return day_code in days
+        if sched == "interval":
+            interval = max(1, int(step.get("interval_days") or 1))
+            return ((target_d - start_d).days % interval) == 0
+        return True
+
+    @classmethod
+    def format_schedule_label(cls, schedule_type: str, days_of_week: list[str], interval_days: int) -> str:
+        if schedule_type == "weekdays" and days_of_week:
+            if days_of_week == ["mon", "tue", "wed", "thu", "fri"]:
+                return "Weekdays"
+            if days_of_week == ["sat", "sun"]:
+                return "Weekends"
+            if len(days_of_week) == 7:
+                return "Daily"
+            return ", ".join(cls._WEEKDAY_LABELS.get(d, d.title()) for d in days_of_week)
+        if schedule_type == "interval" and interval_days > 1:
+            return "Every alternate day" if interval_days == 2 else f"Every {interval_days} days"
+        return "Daily"
+
+    def _hydrate_routine_step(
+        self,
+        row: sqlite3.Row | dict[str, Any],
+        logs_by_step: dict[int, list[str]],
+        today_iso: str,
+        routine_name: str = "",
+    ) -> dict[str, Any]:
+        item = dict(row)
+        try:
+            days = json.loads(item.get("days_of_week") or "[]")
+        except Exception:
+            days = []
+        days = self.normalize_days_of_week(days)
+        item["days_of_week"] = days
+        item["active"] = bool(item.get("active", 1))
+        item["interval_days"] = int(item.get("interval_days") or 1)
+        item["time_label"] = self.format_time_12h(item["time_of_day"])
+        item["schedule_label"] = self.format_schedule_label(
+            item["schedule_type"], days, item["interval_days"]
+        )
+        completed_dates = logs_by_step.get(int(item["id"]), [])
+        item["completed_dates"] = completed_dates
+        item["due_today"] = self.is_step_due_on(item, today_iso)
+        item["completed_today"] = today_iso in completed_dates
+        item["days_remaining"] = None
+        if item.get("end_date"):
+            try:
+                end_d = datetime.strptime(str(item["end_date"])[:10], "%Y-%m-%d").date()
+                today_d = datetime.strptime(today_iso, "%Y-%m-%d").date()
+                item["days_remaining"] = max(0, (end_d - today_d).days + 1) if end_d >= today_d else 0
+            except ValueError:
+                pass
+        if routine_name:
+            item["routine_name"] = routine_name
+        return item
+
+    def list_routines(
+        self,
+        *,
+        include_inactive: bool = False,
+        target_date: str | None = None,
+    ) -> list[dict[str, Any]]:
+        today_iso = target_date or datetime.now(LOCAL_TIMEZONE).date().isoformat()
+        with self.connect() as connection:
+            clause = "" if include_inactive else "WHERE active = 1"
+            routine_rows = connection.execute(
+                f"SELECT id, name, description, icon, active, created_at, updated_at "
+                f"FROM routines {clause} ORDER BY id ASC"
+            ).fetchall()
+            step_rows = connection.execute(
+                "SELECT id, routine_id, title, notes, time_of_day, schedule_type, "
+                "days_of_week, interval_days, start_date, end_date, active, created_at, updated_at "
+                "FROM routine_steps ORDER BY time_of_day ASC, id ASC"
+            ).fetchall()
+            log_rows = connection.execute(
+                "SELECT step_id, log_date FROM routine_logs ORDER BY log_date DESC"
+            ).fetchall()
+
+        logs_by_step: dict[int, list[str]] = {}
+        for lr in log_rows:
+            logs_by_step.setdefault(int(lr["step_id"]), []).append(lr["log_date"])
+
+        steps_by_routine: dict[int, list[sqlite3.Row]] = {}
+        for sr in step_rows:
+            steps_by_routine.setdefault(int(sr["routine_id"]), []).append(sr)
+
+        routines: list[dict[str, Any]] = []
+        for rr in routine_rows:
+            r = dict(rr)
+            r["active"] = bool(r["active"])
+            hydrated_steps = [
+                self._hydrate_routine_step(sr, logs_by_step, today_iso, routine_name=r["name"])
+                for sr in steps_by_routine.get(int(r["id"]), [])
+            ]
+            r["steps"] = hydrated_steps
+            due_steps = [s for s in hydrated_steps if s["due_today"]]
+            r["due_today_count"] = len(due_steps)
+            r["completed_today_count"] = sum(1 for s in due_steps if s["completed_today"])
+            routines.append(r)
+        return routines
+
+    def get_routine(self, routine_id: int, target_date: str | None = None) -> dict[str, Any] | None:
+        for r in self.list_routines(include_inactive=True, target_date=target_date):
+            if int(r["id"]) == int(routine_id):
+                return r
+        return None
+
+    def create_routine(
+        self,
+        name: str,
+        description: str = "",
+        icon: str = "CalendarClock",
+        steps: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        clean_name = str(name or "").strip()
+        if not clean_name or len(clean_name) > 120:
+            raise ValueError("Routine name must contain 1-120 characters.")
+        now = _now()
+        with self.connect() as connection:
+            cur = connection.execute(
+                "INSERT INTO routines(name, description, icon, active, created_at, updated_at) "
+                "VALUES (?, ?, ?, 1, ?, ?)",
+                (clean_name, str(description or "").strip()[:400], str(icon or "CalendarClock").strip() or "CalendarClock", now, now),
+            )
+            routine_id = int(cur.lastrowid)
+
+        for step_spec in (steps or []):
+            if not isinstance(step_spec, dict) or not str(step_spec.get("title") or "").strip():
+                continue
+            self.add_routine_step(
+                routine_id,
+                title=str(step_spec["title"]),
+                time_of_day=str(step_spec.get("time_of_day") or step_spec.get("time") or "09:00"),
+                schedule_type=str(step_spec.get("schedule_type") or ""),
+                days_of_week=step_spec.get("days_of_week") or step_spec.get("days"),
+                interval_days=int(step_spec.get("interval_days") or 1),
+                notes=str(step_spec.get("notes") or ""),
+                start_date=step_spec.get("start_date"),
+                end_date=step_spec.get("end_date"),
+                duration_days=step_spec.get("duration_days"),
+            )
+        routine = self.get_routine(routine_id)
+        assert routine is not None
+        return routine
+
+    def update_routine(
+        self,
+        routine_id: int,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        icon: str | None = None,
+        active: bool | None = None,
+    ) -> dict[str, Any] | None:
+        existing = self.get_routine(routine_id)
+        if existing is None:
+            return None
+        new_name = str(name).strip() if name is not None else existing["name"]
+        if not new_name or len(new_name) > 120:
+            raise ValueError("Routine name must contain 1-120 characters.")
+        new_desc = str(description).strip()[:400] if description is not None else existing["description"]
+        new_icon = str(icon).strip() if icon is not None else existing["icon"]
+        new_active = 1 if (existing["active"] if active is None else bool(active)) else 0
+        with self.connect() as connection:
+            connection.execute(
+                "UPDATE routines SET name = ?, description = ?, icon = ?, active = ?, updated_at = ? "
+                "WHERE id = ?",
+                (new_name, new_desc, new_icon or "CalendarClock", new_active, _now(), routine_id),
+            )
+        return self.get_routine(routine_id)
+
+    def delete_routine(self, routine_id: int) -> bool:
+        with self.connect() as connection:
+            cur = connection.execute("DELETE FROM routines WHERE id = ?", (routine_id,))
+        return cur.rowcount > 0
+
+    def add_routine_step(
+        self,
+        routine_id: int,
+        title: str,
+        *,
+        time_of_day: str = "09:00",
+        schedule_type: str = "",
+        days_of_week: Any = None,
+        interval_days: int = 1,
+        notes: str = "",
+        start_date: str | None = None,
+        end_date: str | None = None,
+        duration_days: int | None = None,
+    ) -> dict[str, Any]:
+        clean_title = str(title or "").strip()
+        if not clean_title or len(clean_title) > 160:
+            raise ValueError("Step title must contain 1-160 characters.")
+        norm_time = self.normalize_time_of_day(time_of_day)
+        norm_days = self.normalize_days_of_week(days_of_week)
+        norm_interval = max(1, int(interval_days or 1))
+        sched = str(schedule_type or "").strip().lower()
+        if not sched:
+            if norm_days and len(norm_days) < 7:
+                sched = "weekdays"
+            elif norm_interval > 1:
+                sched = "interval"
+            else:
+                sched = "daily"
+        if sched not in ("daily", "weekdays", "interval"):
+            raise ValueError("schedule_type must be 'daily', 'weekdays', or 'interval'.")
+        if sched == "weekdays" and not norm_days:
+            sched = "daily"
+
+        today_d = datetime.now(LOCAL_TIMEZONE).date()
+        start_iso = str(start_date or today_d.isoformat())[:10]
+        datetime.strptime(start_iso, "%Y-%m-%d")
+        end_iso: str | None = None
+        if end_date:
+            end_iso = str(end_date)[:10]
+            datetime.strptime(end_iso, "%Y-%m-%d")
+        elif duration_days is not None and int(duration_days) > 0:
+            s_d = datetime.strptime(start_iso, "%Y-%m-%d").date()
+            end_iso = (s_d + timedelta(days=int(duration_days) - 1)).isoformat()
+
+        now = _now()
+        with self.connect() as connection:
+            parent = connection.execute("SELECT name FROM routines WHERE id = ?", (routine_id,)).fetchone()
+            if parent is None:
+                raise ValueError(f"Routine #{routine_id} not found.")
+            cur = connection.execute(
+                "INSERT INTO routine_steps(routine_id, title, notes, time_of_day, schedule_type, "
+                "days_of_week, interval_days, start_date, end_date, active, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
+                (
+                    routine_id,
+                    clean_title,
+                    str(notes or "").strip()[:400],
+                    norm_time,
+                    sched,
+                    json.dumps(norm_days),
+                    norm_interval,
+                    start_iso,
+                    end_iso,
+                    now,
+                    now,
+                ),
+            )
+            step_id = int(cur.lastrowid)
+        step = self.get_routine_step(step_id)
+        assert step is not None
+        return step
+
+    def get_routine_step(self, step_id: int, target_date: str | None = None) -> dict[str, Any] | None:
+        today_iso = target_date or datetime.now(LOCAL_TIMEZONE).date().isoformat()
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT s.*, r.name AS routine_name FROM routine_steps s "
+                "JOIN routines r ON r.id = s.routine_id WHERE s.id = ?",
+                (step_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            log_rows = connection.execute(
+                "SELECT log_date FROM routine_logs WHERE step_id = ? ORDER BY log_date DESC",
+                (step_id,),
+            ).fetchall()
+        logs_by_step = {int(step_id): [r["log_date"] for r in log_rows]}
+        return self._hydrate_routine_step(row, logs_by_step, today_iso, routine_name=row["routine_name"])
+
+    def update_routine_step(
+        self,
+        step_id: int,
+        *,
+        title: str | None = None,
+        notes: str | None = None,
+        time_of_day: str | None = None,
+        schedule_type: str | None = None,
+        days_of_week: Any = None,
+        interval_days: int | None = None,
+        end_date: str | None = None,
+        clear_end_date: bool = False,
+        active: bool | None = None,
+    ) -> dict[str, Any] | None:
+        existing = self.get_routine_step(step_id)
+        if existing is None:
+            return None
+        new_title = str(title).strip() if title is not None else existing["title"]
+        if not new_title or len(new_title) > 160:
+            raise ValueError("Step title must contain 1-160 characters.")
+        new_notes = str(notes).strip()[:400] if notes is not None else existing["notes"]
+        new_time = self.normalize_time_of_day(time_of_day) if time_of_day is not None else existing["time_of_day"]
+        new_days = self.normalize_days_of_week(days_of_week) if days_of_week is not None else existing["days_of_week"]
+        new_interval = max(1, int(interval_days)) if interval_days is not None else existing["interval_days"]
+        new_sched = str(schedule_type).strip().lower() if schedule_type is not None else existing["schedule_type"]
+        if new_sched not in ("daily", "weekdays", "interval"):
+            raise ValueError("schedule_type must be 'daily', 'weekdays', or 'interval'.")
+        if new_sched == "weekdays" and not new_days:
+            new_sched = "daily"
+        if clear_end_date:
+            new_end = None
+        elif end_date is not None:
+            new_end = str(end_date)[:10] if str(end_date).strip() else None
+            if new_end:
+                datetime.strptime(new_end, "%Y-%m-%d")
+        else:
+            new_end = existing.get("end_date")
+        new_active = 1 if (existing["active"] if active is None else bool(active)) else 0
+
+        with self.connect() as connection:
+            connection.execute(
+                "UPDATE routine_steps SET title = ?, notes = ?, time_of_day = ?, schedule_type = ?, "
+                "days_of_week = ?, interval_days = ?, end_date = ?, active = ?, updated_at = ? WHERE id = ?",
+                (
+                    new_title,
+                    new_notes,
+                    new_time,
+                    new_sched,
+                    json.dumps(new_days),
+                    new_interval,
+                    new_end,
+                    new_active,
+                    _now(),
+                    step_id,
+                ),
+            )
+        return self.get_routine_step(step_id)
+
+    def delete_routine_step(self, step_id: int) -> bool:
+        with self.connect() as connection:
+            cur = connection.execute("DELETE FROM routine_steps WHERE id = ?", (step_id,))
+        return cur.rowcount > 0
+
+    def list_all_routine_steps(self, active_only: bool = True, target_date: str | None = None) -> list[dict[str, Any]]:
+        steps: list[dict[str, Any]] = []
+        for routine in self.list_routines(include_inactive=not active_only, target_date=target_date):
+            for step in routine["steps"]:
+                if active_only and not step["active"]:
+                    continue
+                steps.append(step)
+        steps.sort(key=lambda s: (s["time_of_day"], s["id"]))
+        return steps
+
+    def list_today_routine_steps(self, target_date: str | None = None) -> list[dict[str, Any]]:
+        return [
+            s for s in self.list_all_routine_steps(active_only=True, target_date=target_date)
+            if s["due_today"]
+        ]
+
+    def set_routine_step_completion(
+        self,
+        step_id: int,
+        *,
+        log_date: str | None = None,
+        completed: bool = True,
+    ) -> dict[str, Any] | None:
+        existing = self.get_routine_step(step_id)
+        if existing is None:
+            return None
+        target_iso = str(log_date or datetime.now(LOCAL_TIMEZONE).date().isoformat())[:10]
+        datetime.strptime(target_iso, "%Y-%m-%d")
+        with self.connect() as connection:
+            if completed:
+                cur = connection.execute(
+                    "INSERT OR IGNORE INTO routine_logs(step_id, log_date, completed_at) VALUES (?, ?, ?)",
+                    (step_id, target_iso, _now()),
+                )
+                if cur.rowcount > 0:
+                    self._refresh_gamification(connection, HABIT_COMPLETION_XP)
+            else:
+                cur = connection.execute(
+                    "DELETE FROM routine_logs WHERE step_id = ? AND log_date = ?",
+                    (step_id, target_iso),
+                )
+                if cur.rowcount > 0:
+                    self._refresh_gamification(connection, -HABIT_COMPLETION_XP)
+        return self.get_routine_step(step_id, target_date=target_iso)
 
 

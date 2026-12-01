@@ -65,8 +65,14 @@ TOOL_TURN_SYSTEM_PROMPT = (
     "from NOT YET LEARNED topics (e.g., never suggest Arrays, Linked Lists, Trees, Graphs, or DP if those are not learned). "
     "Never repeat the same item twice in a list, and if the user tells you to stop asking or says no, accept it briefly without repeating previous lists.\n"
     "7. When the user asks to plan their day/next day, prioritize, organize, or analyze their routine, combine their live "
-    "tasks, daily habits, active reminders, analytics, and next learning topics into a concrete, realistic plan (and if their "
-    "task list is currently empty, suggest 3-5 concrete tasks tailored to their habits and next learning topics, offering to add them)."
+    "tasks, daily habits, scheduled routines, active reminders, analytics, and next learning topics into a concrete, realistic plan "
+    "(and if their task list is currently empty, suggest 3-5 concrete tasks tailored to their habits and next learning topics, offering to add them).\n"
+    "8. For recurring day-and-time regimens (medical prescriptions like shampoo/tablets/lotions on specific weekdays & times, skincare, "
+    "workouts, or multi-step daily schedules), use create_routine / add_routine_step / list_routines / complete_routine_step instead of plain one-off reminders or daily-only habits.\n"
+    "9. For study sessions and Obsidian notes: use start_learning_mode when turning Learning Mode ON, and ONLY call stop_learning_mode "
+    "when the user explicitly asks to turn OFF, stop, or end Learning Mode — NEVER call stop_learning_mode when asked to generate notes. "
+    "When asked to generate, create, or update study notes for completed concepts, practiced code, or solved problems, ALWAYS call sync_obsidian_notes. "
+    "Use search_obsidian_notes to read/quiz from Obsidian notes, and add_obsidian_note to append personal takeaways safely to a topic note."
 )
 
 _HTTP_SESSIONS: dict[asyncio.AbstractEventLoop, aiohttp.ClientSession] = {}

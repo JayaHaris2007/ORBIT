@@ -450,6 +450,21 @@ def _daily_briefing_command(prompt: str) -> tuple[str, str] | None:
         r_preview = ", ".join(f"**{r['text']}** ({_app()._format_due_date(r['run_at'])})" for r in reminders[:2])
         sections.append(f"- **Reminders ({len(reminders)} active):** {r_preview}")
 
+    try:
+        routine_steps = _app().memory_store.list_today_routine_steps(target_date=today)
+        if routine_steps:
+            done_r = sum(1 for s in routine_steps if s["completed_today"])
+            pending_r = [s for s in routine_steps if not s["completed_today"]]
+            if pending_r:
+                rs_preview = ", ".join(f"**{s['title']}** ({s['time_label']})" for s in pending_r[:3])
+                sections.append(
+                    f"- **Routines ({done_r}/{len(routine_steps)} done today):** Up next: {rs_preview}"
+                )
+            else:
+                sections.append(f"- **Routines ({len(routine_steps)}/{len(routine_steps)}):** All steps done today! ✅")
+    except Exception:
+        _app().LOGGER.debug("Briefing routine summary skipped", exc_info=True)
+
     if _app().learning_schema.is_initialized():
         try:
             next_items = _app().learning_progress.next_topics(limit=1)
@@ -481,6 +496,25 @@ _EMAIL_EXCLUDE = re.compile(
     r"\b(?:send|write|draft|reply|compose|forward|delete|remind|task|habit|add|create|schedule)\b",
     re.IGNORECASE,
 )
+
+
+_ROUTINE_LIST_PATTERN = re.compile(
+    r"^(?:(?:show|list|check|view|what(?:'s|\s+is|\s+are))\s+(?:me\s+)?)?"
+    r"(?:(?:my|the|all|today'?s|daily|active)\s+)*"
+    r"routines?(?:\s+(?:today|for\s+today|schedule|list|steps?))?$",
+    re.IGNORECASE,
+)
+
+
+def _routine_list_command(prompt: str) -> tuple[str, str] | None:
+    normalized = _app()._normalize_command(prompt)
+    if _app()._is_advice_question(normalized.lower()):
+        return None
+    if not _ROUTINE_LIST_PATTERN.fullmatch(normalized):
+        return None
+    from services.routines import format_today_routines_summary
+
+    return (format_today_routines_summary(), "local-routines")
 
 
 def _email_command(prompt: str) -> tuple[str, str] | None:
@@ -606,6 +640,10 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
     if email_reply is not None:
         return email_reply
 
+    routine_list = _routine_list_command(prompt)
+    if routine_list is not None:
+        return routine_list
+
     proactive = _app()._proactive_coach_command(prompt, chat_id)
     if proactive is not None:
         return proactive
@@ -710,10 +748,10 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
             "local-scheduler",
         )
 
-    # Explicit learning queries (mentioning learn/study/roadmap/topic/lesson/code folder)
+    # Explicit learning queries (mentioning learn/study/roadmap/topic/lesson/code folder/obsidian/learning mode)
     # run BEFORE task/habit/generic completion fallbacks so nothing can hijack them.
     if re.search(
-        r"\b(?:learn\w*|stud(?:y|ying|ied)|roadmaps?|topics?|lessons?|modules?|code\s+folder|coding\s+folder|practice\s+folder|learning\s+links?|learning\s+nudges?)\b",
+        r"\b(?:learn\w*|stud(?:y|ying|ied)|roadmaps?|topics?|lessons?|modules?|concepts?|code\s+folder|coding\s+folder|practice\s+folder|learning\s+links?|learning\s+nudges?|obsidian|learning\s+mode|study\s+mode|study\s+session|(?:gen[ae]{1,2}r[ae]{1,2}t\w*|geanrat\w*|genrat\w*|sync|update|refresh|create|make)\s+(?:(?:my|the|all)\s+)?(?:obsidian\s+)?(?:study\s+)?notes?)\b",
         prompt,
         re.IGNORECASE,
     ):
@@ -941,7 +979,33 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
         completed_task = _app()._find_task_reference(completion_target)
         if completed_task is not None:
             return (_app()._complete_task(completed_task, name=name), "local-task-manager")
-        # No task or habit matched — let learning commands have a look.
+        # Check scheduled routine steps (e.g., "done with scalp lotion", "finished morning tablet")
+        try:
+            from agent.tools import resolve_entity
+
+            today_steps = _app().memory_store.list_today_routine_steps()
+            all_steps = _app().memory_store.list_all_routine_steps(active_only=True)
+            matched_step, step_err = resolve_entity(
+                completion_target, today_steps or all_steps, title_key="title", entity_name="routine step"
+            )
+            if matched_step is None and today_steps:
+                matched_step, step_err = resolve_entity(
+                    completion_target, all_steps, title_key="title", entity_name="routine step"
+                )
+            if matched_step is not None and not step_err:
+                if matched_step.get("completed_today"):
+                    return (
+                        f"**{matched_step['title']}** ({matched_step.get('routine_name')}) is already checked off for today.",
+                        "local-routines",
+                    )
+                updated_step = _app().memory_store.set_routine_step_completion(int(matched_step["id"]), completed=True)
+                return (
+                    f"Checked off **{updated_step['title']}** ({updated_step.get('routine_name')}) for today! ✅",
+                    "local-routines",
+                )
+        except Exception:
+            pass
+        # No task, habit, or routine step matched — let learning commands have a look.
 
     learning_command = _app()._learning_command(prompt, name=name, chat_id=chat_id)
     if learning_command is not None:

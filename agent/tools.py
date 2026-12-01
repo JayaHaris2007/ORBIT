@@ -1338,6 +1338,362 @@ def _exec_check_email(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     }
 
 
+def _exec_create_routine(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Create a routine (or append steps to an existing routine with the same name) and schedule alerts."""
+    from services import routines as routine_svc
+
+    name = str(args.get("name") or "").strip()
+    if not name:
+        return {"status": "error", "message": "Routine name is required."}
+    description = str(args.get("description") or "").strip()
+    steps_in = args.get("steps")
+    if isinstance(steps_in, str):
+        import json as _json
+        try:
+            steps_in = _json.loads(steps_in)
+        except Exception:
+            steps_in = None
+    if not isinstance(steps_in, list):
+        steps_in = []
+
+    existing_list = ctx.deps.memory_store.list_routines(include_inactive=True)
+    matched = next((r for r in existing_list if r["name"].strip().lower() == name.lower()), None)
+    try:
+        if matched is not None:
+            added_steps = []
+            for spec in steps_in:
+                if not isinstance(spec, dict) or not str(spec.get("title") or "").strip():
+                    continue
+                st = ctx.deps.memory_store.add_routine_step(
+                    int(matched["id"]),
+                    title=str(spec["title"]),
+                    time_of_day=str(spec.get("time_of_day") or spec.get("time") or "09:00"),
+                    schedule_type=str(spec.get("schedule_type") or ""),
+                    days_of_week=spec.get("days_of_week") or spec.get("days"),
+                    interval_days=int(spec.get("interval_days") or 1),
+                    notes=str(spec.get("notes") or ""),
+                    start_date=spec.get("start_date"),
+                    end_date=spec.get("end_date"),
+                    duration_days=spec.get("duration_days"),
+                )
+                routine_svc.schedule_routine_step(st)
+                added_steps.append(st)
+            routine = ctx.deps.memory_store.get_routine(int(matched["id"]))
+        else:
+            routine = ctx.deps.memory_store.create_routine(
+                name=name,
+                description=description,
+                steps=steps_in,
+            )
+            for st in routine.get("steps") or []:
+                routine_svc.schedule_routine_step(st)
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}
+
+    ctx.ui_actions.append({"type": "refresh", "sections": ["routines"]})
+    return {
+        "status": "ok",
+        "routine": {
+            "id": routine["id"],
+            "name": routine["name"],
+            "step_count": len(routine.get("steps") or []),
+            "steps": [
+                {
+                    "id": s["id"],
+                    "title": s["title"],
+                    "time": s["time_label"],
+                    "schedule": s["schedule_label"],
+                    "notes": s["notes"],
+                    "end_date": s.get("end_date"),
+                }
+                for s in (routine.get("steps") or [])
+            ],
+        },
+    }
+
+
+def _exec_add_routine_step(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Add a scheduled step to a routine (creating the routine if it doesn't exist yet)."""
+    from services import routines as routine_svc
+
+    routine_ref = str(args.get("routine") or "").strip()
+    title = str(args.get("title") or "").strip()
+    if not routine_ref or not title:
+        return {"status": "error", "message": "Both 'routine' and 'title' are required."}
+
+    routines = ctx.deps.memory_store.list_routines(include_inactive=True)
+    target, err = resolve_entity(routine_ref, routines, title_key="name", entity_name="routine")
+    if err and err.get("status") == "ambiguous":
+        return err
+    if target is None:
+        target = ctx.deps.memory_store.create_routine(name=routine_ref)
+
+    try:
+        step = ctx.deps.memory_store.add_routine_step(
+            int(target["id"]),
+            title=title,
+            time_of_day=str(args.get("time_of_day") or "09:00"),
+            schedule_type=str(args.get("schedule_type") or ""),
+            days_of_week=args.get("days_of_week"),
+            interval_days=int(args.get("interval_days") or 1),
+            notes=str(args.get("notes") or ""),
+            start_date=args.get("start_date"),
+            end_date=args.get("end_date"),
+            duration_days=args.get("duration_days"),
+        )
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}
+
+    routine_svc.schedule_routine_step(step)
+    ctx.ui_actions.append({"type": "refresh", "sections": ["routines"]})
+    return {
+        "status": "ok",
+        "routine_name": target["name"],
+        "step": {
+            "id": step["id"],
+            "title": step["title"],
+            "time": step["time_label"],
+            "schedule": step["schedule_label"],
+            "notes": step["notes"],
+            "end_date": step.get("end_date"),
+        },
+    }
+
+
+def _exec_list_routines(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """List all routines and steps, or today's due steps sorted chronologically."""
+    today_only = bool(args.get("today_only", False))
+    routine_filter = str(args.get("routine") or "").strip().lower()
+    if today_only:
+        steps = ctx.deps.memory_store.list_today_routine_steps()
+        if routine_filter:
+            steps = [s for s in steps if routine_filter in (s.get("routine_name") or "").lower()]
+        return {
+            "status": "ok",
+            "today_steps": [
+                {
+                    "id": s["id"],
+                    "routine": s["routine_name"],
+                    "title": s["title"],
+                    "time": s["time_label"],
+                    "schedule": s["schedule_label"],
+                    "notes": s["notes"],
+                    "completed_today": s["completed_today"],
+                }
+                for s in steps
+            ],
+        }
+
+    routines = ctx.deps.memory_store.list_routines()
+    if routine_filter:
+        routines = [r for r in routines if routine_filter in r["name"].lower()]
+    return {
+        "status": "ok",
+        "routines": [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "description": r["description"],
+                "due_today_count": r["due_today_count"],
+                "completed_today_count": r["completed_today_count"],
+                "steps": [
+                    {
+                        "id": s["id"],
+                        "title": s["title"],
+                        "time": s["time_label"],
+                        "schedule": s["schedule_label"],
+                        "notes": s["notes"],
+                        "due_today": s["due_today"],
+                        "completed_today": s["completed_today"],
+                        "end_date": s.get("end_date"),
+                    }
+                    for s in r["steps"]
+                ],
+            }
+            for r in routines
+        ],
+    }
+
+
+def _exec_complete_routine_step(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Mark a routine step done or undone for today."""
+    ref = str(args.get("step") or "").strip()
+    if not ref:
+        return {"status": "error", "message": "Specify which routine step to complete."}
+    completed = bool(args.get("completed", True))
+    today_steps = ctx.deps.memory_store.list_today_routine_steps()
+    all_steps = ctx.deps.memory_store.list_all_routine_steps(active_only=True)
+    target, err = resolve_entity(ref, today_steps or all_steps, title_key="title", entity_name="routine step")
+    if target is None and today_steps:
+        target, err = resolve_entity(ref, all_steps, title_key="title", entity_name="routine step")
+    if err or target is None:
+        return err or {"status": "not_found", "message": f"No routine step matched '{ref}'."}
+
+    updated = ctx.deps.memory_store.set_routine_step_completion(int(target["id"]), completed=completed)
+    ctx.ui_actions.append({"type": "refresh", "sections": ["routines", "gamification"]})
+    return {
+        "status": "ok",
+        "step": {
+            "id": updated["id"],
+            "title": updated["title"],
+            "routine": updated.get("routine_name"),
+            "completed_today": updated["completed_today"],
+        },
+    }
+
+
+def _exec_delete_routine(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Request confirmation before deleting a routine and all its steps."""
+    ref = str(args.get("routine") or "").strip()
+    routines = ctx.deps.memory_store.list_routines(include_inactive=True)
+    target, err = resolve_entity(ref, routines, title_key="name", entity_name="routine")
+    if err or target is None:
+        return err or {"status": "not_found", "message": f"No routine matched '{ref}'."}
+    return ctx.confirm_mgr.request_confirmation(
+        ctx.chat_id,
+        "delete_routine",
+        {"id": target["id"], "name": target["name"]},
+        f"Delete routine '{target['name']}' and its {len(target.get('steps') or [])} step(s)?",
+    )
+
+
+def _exec_delete_routine_step(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Request confirmation before deleting a single routine step."""
+    ref = str(args.get("step") or "").strip()
+    all_steps = ctx.deps.memory_store.list_all_routine_steps(active_only=False)
+    target, err = resolve_entity(ref, all_steps, title_key="title", entity_name="routine step")
+    if err or target is None:
+        return err or {"status": "not_found", "message": f"No routine step matched '{ref}'."}
+    return ctx.confirm_mgr.request_confirmation(
+        ctx.chat_id,
+        "delete_routine_step",
+        {"id": target["id"], "title": target["title"]},
+        f"Delete routine step '{target['title']}' from '{target.get('routine_name') or 'routine'}'?",
+    )
+
+
+def _exec_start_learning_mode(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Turn ON Learning Mode so ORBIT tracks code edits and generates Obsidian study notes."""
+    from learning import learning_mode, schema as l_schema
+
+    if not l_schema.is_initialized():
+        return {"status": "error", "message": "Learning module is not initialized."}
+    roadmap_ref = str(args.get("roadmap") or "").strip() or None
+    try:
+        res = learning_mode.start_learning_mode(roadmap_ref=roadmap_ref, chat_id=ctx.chat_id)
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}
+    ctx.ui_actions.append({"type": "refresh", "sections": ["learning"]})
+    return {
+        "status": "ok",
+        "active": res["active"],
+        "roadmap": res.get("roadmap_name"),
+        "linked_folders_count": res.get("linked_folders_count", 0),
+        "obsidian_linked": bool(res.get("obsidian", {}).get("configured")),
+        "message": res.get("message", "Learning Mode is ON."),
+    }
+
+
+def _exec_stop_learning_mode(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Turn OFF Learning Mode, analyze session code edits, generate Obsidian notes, and return recap."""
+    from learning import learning_mode, schema as l_schema
+
+    if not l_schema.is_initialized():
+        return {"status": "error", "message": "Learning module is not initialized."}
+    generate_notes = bool(args.get("generate_notes", True))
+    res = learning_mode.stop_learning_mode(generate_notes=generate_notes, use_ai=True)
+    ctx.ui_actions.append({"type": "refresh", "sections": ["learning", "gamification"]})
+    return {
+        "status": "ok",
+        "active": res["active"],
+        "was_active": res.get("was_active", False),
+        "ended_session": res.get("ended_session"),
+        "message": res.get("message", "Learning Mode is OFF."),
+    }
+
+
+def _exec_sync_obsidian_notes(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Check for code updates and generate/refresh Obsidian study notes."""
+    from learning import learning_mode, obsidian, progress as l_progress, schema as l_schema
+
+    if not l_schema.is_initialized():
+        return {"status": "error", "message": "Learning module is not initialized."}
+    roadmap_ref = str(args.get("roadmap") or "").strip()
+    force = bool(args.get("force", False))
+    try:
+        if roadmap_ref:
+            rm = l_progress.find_roadmap(roadmap_ref)
+            if rm is None:
+                return {"status": "not_found", "message": f"No roadmap matched '{roadmap_ref}'."}
+            res = obsidian.sync_roadmap_to_obsidian(int(rm["id"]), force=force, use_ai=True)
+            ctx.ui_actions.append({"type": "refresh", "sections": ["learning"]})
+            return {
+                "status": "ok",
+                "roadmap": rm["name"],
+                "written_count": res["written_count"],
+                "written_notes": [n["title"] for n in res["written"]],
+                "unchanged_count": res["unchanged_count"],
+            }
+        res = learning_mode.sync_learning_mode_now(force=force, use_ai=True)
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}
+    ctx.ui_actions.append({"type": "refresh", "sections": ["learning"]})
+    return {"status": "ok", "message": res.get("message", "Synced Obsidian notes.")}
+
+
+def _exec_search_obsidian_notes(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Search the user's Obsidian vault notes by topic, heading, tag, or keyword."""
+    from learning import obsidian, progress as l_progress, schema as l_schema
+
+    if not l_schema.is_initialized():
+        return {"status": "error", "message": "Learning module is not initialized."}
+    query = str(args.get("query") or "").strip()
+    if not query:
+        return {"status": "error", "message": "Search query cannot be empty."}
+    roadmap_id = None
+    roadmap_ref = str(args.get("roadmap") or "").strip()
+    if roadmap_ref:
+        rm = l_progress.find_roadmap(roadmap_ref)
+        if rm is not None:
+            roadmap_id = int(rm["id"])
+    limit = max(1, min(10, int(args.get("limit") or 5)))
+    hits = obsidian.search_obsidian_notes(query, roadmap_id=roadmap_id, limit=limit)
+    return {
+        "status": "ok",
+        "results": [
+            {
+                "file": h["rel_path"],
+                "heading": h["heading"],
+                "tags": h["tags"][:6],
+                "excerpt": h["content"][:400],
+            }
+            for h in hits
+        ],
+    }
+
+
+def _exec_add_obsidian_note(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Append a personal note safely into the My Notes section of an Obsidian topic note."""
+    from learning import obsidian, schema as l_schema
+
+    if not l_schema.is_initialized():
+        return {"status": "error", "message": "Learning module is not initialized."}
+    title = str(args.get("title") or "").strip()
+    content = str(args.get("content") or "").strip()
+    roadmap_name = str(args.get("roadmap") or "").strip() or None
+    try:
+        res = obsidian.append_user_note(title, content, roadmap_name=roadmap_name)
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}
+    ctx.ui_actions.append({"type": "refresh", "sections": ["learning"]})
+    return {
+        "status": "ok",
+        "title": res["title"],
+        "rel_note_path": res["rel_note_path"],
+        "roadmap": res.get("roadmap_name"),
+    }
+
+
 TOOLS: list[ToolDefinition] = [
     # Reminders
     ToolDefinition(
@@ -1747,6 +2103,180 @@ TOOLS: list[ToolDefinition] = [
         },
         destructive=False,
         executor=_exec_check_email,
+    ),
+    # Routines (grouped day/time recurring schedules such as hair care, meds, skincare, workouts)
+    ToolDefinition(
+        name="create_routine",
+        description="Create a grouped routine (e.g. Hair Care) with optional timed weekday/daily steps and automatic alerts.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Routine name, e.g. 'Hair Care Routine'."},
+                "description": {"type": "string", "description": "Optional short description."},
+                "steps": {
+                    "type": "array",
+                    "description": "Optional list of scheduled steps to create immediately.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string", "description": "Step name, e.g. 'Anti-dandruff Shampoo'."},
+                            "time_of_day": {"type": "string", "description": "Time like '08:00', '9:00 AM', '22:00'."},
+                            "schedule_type": {"type": "string", "enum": ["daily", "weekdays", "interval"], "description": "Schedule mode."},
+                            "days_of_week": {"type": "array", "items": {"type": "string"}, "description": "Weekdays like ['mon','wed','fri']."},
+                            "interval_days": {"type": "integer", "description": "Every N days when schedule_type is interval."},
+                            "notes": {"type": "string", "description": "Dosage or usage notes."},
+                            "duration_days": {"type": "integer", "description": "Optional course length in days."},
+                        },
+                        "required": ["title", "time_of_day"],
+                    },
+                },
+            },
+            "required": ["name"],
+        },
+        destructive=False,
+        executor=_exec_create_routine,
+    ),
+    ToolDefinition(
+        name="add_routine_step",
+        description="Add a timed step (daily, specific weekdays like Mon/Wed/Fri, or every N days) to a routine.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "routine": {"type": "string", "description": "Routine name or ID (auto-created if new)."},
+                "title": {"type": "string", "description": "Step title, e.g. 'Scalp Lotion' or 'Hair Tablet'."},
+                "time_of_day": {"type": "string", "description": "Time of day, e.g. '08:00', '9:30 PM', 'night'."},
+                "schedule_type": {"type": "string", "enum": ["daily", "weekdays", "interval"], "description": "Schedule mode."},
+                "days_of_week": {"type": "array", "items": {"type": "string"}, "description": "Weekday codes e.g. ['mon','wed','fri']."},
+                "interval_days": {"type": "integer", "description": "Repeat every N days (e.g. 2 for alternate days)."},
+                "notes": {"type": "string", "description": "Optional dosage/instructions (e.g. 'after breakfast')."},
+                "duration_days": {"type": "integer", "description": "Optional course duration in days."},
+                "end_date": {"type": "string", "description": "Optional YYYY-MM-DD end date."},
+            },
+            "required": ["routine", "title", "time_of_day"],
+        },
+        destructive=False,
+        executor=_exec_add_routine_step,
+    ),
+    ToolDefinition(
+        name="list_routines",
+        description="List the user's routines and scheduled steps, or only today's due routine steps.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "today_only": {"type": "boolean", "description": "If true, return only steps scheduled for today."},
+                "routine": {"type": "string", "description": "Optional routine name filter."},
+            },
+        },
+        destructive=False,
+        executor=_exec_list_routines,
+    ),
+    ToolDefinition(
+        name="complete_routine_step",
+        description="Mark a scheduled routine step done or undone for today (e.g. shampoo, tablet, lotion).",
+        parameters={
+            "type": "object",
+            "properties": {
+                "step": {"type": "string", "description": "Step ID or title."},
+                "completed": {"type": "boolean", "description": "True to check off, false to undo."},
+            },
+            "required": ["step"],
+        },
+        destructive=False,
+        executor=_exec_complete_routine_step,
+    ),
+    ToolDefinition(
+        name="delete_routine",
+        description="Delete an entire routine and its scheduled steps (requires user confirmation).",
+        parameters={
+            "type": "object",
+            "properties": {
+                "routine": {"type": "string", "description": "Routine ID or name."},
+            },
+            "required": ["routine"],
+        },
+        destructive=True,
+        executor=_exec_delete_routine,
+    ),
+    ToolDefinition(
+        name="delete_routine_step",
+        description="Delete a single step from a routine (requires user confirmation).",
+        parameters={
+            "type": "object",
+            "properties": {
+                "step": {"type": "string", "description": "Step ID or title."},
+            },
+            "required": ["step"],
+        },
+        destructive=True,
+        executor=_exec_delete_routine_step,
+    ),
+    # Learning Mode & Obsidian Vault Integration
+    ToolDefinition(
+        name="start_learning_mode",
+        description="Turn ON Learning Mode to watch linked code folders during a study session and generate Obsidian notes.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "roadmap": {"type": "string", "description": "Optional roadmap name to focus on (default: all linked folders)."},
+            },
+        },
+        destructive=False,
+        executor=_exec_start_learning_mode,
+    ),
+    ToolDefinition(
+        name="stop_learning_mode",
+        description="ONLY call when the user explicitly asks to turn OFF, stop, end, or exit Learning Mode / study session.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "generate_notes": {"type": "boolean", "description": "Whether to also sync session code edits on stop (default true)."},
+            },
+        },
+        destructive=False,
+        executor=_exec_stop_learning_mode,
+    ),
+    ToolDefinition(
+        name="sync_obsidian_notes",
+        description="Generate or update Obsidian study notes for ALL completed concepts, practiced code files, and solved problems (keeps Learning Mode ON).",
+        parameters={
+            "type": "object",
+            "properties": {
+                "roadmap": {"type": "string", "description": "Optional roadmap name to sync (default: active session or all linked folders)."},
+                "force": {"type": "boolean", "description": "Regenerate notes even if file hashes have not changed."},
+            },
+        },
+        destructive=False,
+        executor=_exec_sync_obsidian_notes,
+    ),
+    ToolDefinition(
+        name="search_obsidian_notes",
+        description="Search the user's Obsidian vault Markdown notes by topic, heading, tag, or keyword.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Search query, topic, or keyword."},
+                "roadmap": {"type": "string", "description": "Optional roadmap folder filter."},
+                "limit": {"type": "integer", "description": "Max excerpts to return (1-10)."},
+            },
+            "required": ["query"],
+        },
+        destructive=False,
+        executor=_exec_search_obsidian_notes,
+    ),
+    ToolDefinition(
+        name="add_obsidian_note",
+        description="Safely append a personal takeaway into the My Notes section of an Obsidian study note.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Topic or note title in Obsidian."},
+                "content": {"type": "string", "description": "Note text to append under My Notes."},
+                "roadmap": {"type": "string", "description": "Optional roadmap folder name."},
+            },
+            "required": ["title", "content"],
+        },
+        destructive=False,
+        executor=_exec_add_obsidian_note,
     ),
 ]
 

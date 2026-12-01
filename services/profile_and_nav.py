@@ -456,6 +456,15 @@ def _morning_brief(normalized: str) -> str | None:
     except Exception:
         _app().LOGGER.debug("Morning task summary skipped", exc_info=True)
 
+    try:
+        routine_steps = _app().memory_store.list_today_routine_steps(target_date=today)
+        pending_steps = [s for s in routine_steps if not s["completed_today"]]
+        if pending_steps:
+            preview = ", ".join(f"**{s['title']}** ({s['time_label']})" for s in pending_steps[:4])
+            parts.append(f"⏰ Routine today ({len(pending_steps)} scheduled): {preview}.")
+    except Exception:
+        _app().LOGGER.debug("Morning routine summary skipped", exc_info=True)
+
     if not parts:
         return None
     _last_morning_brief_date = today
@@ -498,12 +507,15 @@ _PAGE_BY_PROVIDER = {
     "local-scheduler": "reminders",
     "local-learning": "learning",
     "local-memory": "reminders",
+    "local-routines": "routines",
 }
 
 _PAGE_ROUTES = {
     "tasks": "/todos",
     "todos": "/todos",
     "habits": "/habits",
+    "routines": "/routines",
+    "routine": "/routines",
     "reminders": "/reminders",
     "memories": "/reminders",
     "notes": "/reminders",
@@ -519,6 +531,7 @@ def _route_for_page(page: str) -> str:
 _PAGE_ALIASES = {
     "tasks": ("task", "tasks", "todo", "todos", "to-do", "to-dos", "to do", "to dos"),
     "habits": ("habit", "habits"),
+    "routines": ("routine", "routines", "regimen", "regimens", "daily routine"),
     "reminders": ("reminder", "reminders", "reminders and memory", "recall"),
     "dashboard": ("dashboard", "home", "overview"),
     "chat": ("chat", "assistant"),
@@ -545,11 +558,12 @@ def _parse_navigation(prompt: str) -> str | None:
     if not match:
         return None
     target = re.sub(r"\s+", " ", match.group("target").strip().lower())
-    # Keep "show my tasks / habits / reminders / memories / notes / learning" routed to
+    # Keep "show my tasks / habits / routines / reminders / memories / notes / learning" routed to
     # their rich list handlers so the user gets actual data instead of just "Opening ...".
     if normalized.lower().startswith("show") and target in {
         "task", "tasks", "todo", "todos", "to-do", "to-dos", "to do", "to dos",
         "habit", "habits",
+        "routine", "routines", "regimen", "regimens", "daily routine",
         "reminder", "reminders",
         "memory", "memories", "notes",
         "learning", "roadmap", "roadmaps", "learning tracker", "study plan",
