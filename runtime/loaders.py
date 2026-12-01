@@ -215,7 +215,9 @@ def load_all_models_eager(
     # This stack also loads native torch/torchaudio components. On Windows,
     # an incompatible binary can terminate the process before Python can
     # handle an exception, so keep it opt-in.
-    eager_embedder = os.environ.get("SPIDEY_EAGER_EMBEDDER", "").strip().lower() in {
+    eager_embedder = (
+        os.environ.get("ORBIT_EAGER_EMBEDDER") or os.environ.get("SPIDEY_EAGER_EMBEDDER") or ""
+    ).strip().lower() in {
         "1",
         "true",
         "yes",
@@ -224,7 +226,7 @@ def load_all_models_eager(
     if not eager_embedder:
         message = (
             "SentenceTransformer eager loading is disabled. Set "
-            "SPIDEY_EAGER_EMBEDDER=1 after verifying the installed torch build."
+            "ORBIT_EAGER_EMBEDDER=1 (or SPIDEY_EAGER_EMBEDDER=1) after verifying the installed torch build."
         )
         log.warning(message)
         REGISTRY.fail("embedder", message)

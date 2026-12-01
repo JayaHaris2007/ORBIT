@@ -14,7 +14,8 @@ import sys
 
 log = logging.getLogger("spidey.guard")
 
-SPIDEY_MODEL_GUARD_PORT = 47654
+ORBIT_MODEL_GUARD_PORT = 47654
+SPIDEY_MODEL_GUARD_PORT = ORBIT_MODEL_GUARD_PORT
 _GUARD_SOCKET: socket.socket | None = None
 
 

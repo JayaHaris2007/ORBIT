@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { emitBrainAudioLevel, emitBrainState } from '../context/SpideyBrainContext';
+import { emitBrainAudioLevel, emitBrainState } from '../context/OrbitBrainContext';
 import { AudioQueue, stopVoiceTurn } from '../services/voiceService';
 
 export function useVoiceSession({ onTranscript = null, onReply = null, audioQueue = null }) {
@@ -30,8 +30,9 @@ export function useVoiceSession({ onTranscript = null, onReply = null, audioQueu
     const nextExpectedAudioSeqRef = useRef(null);
 
     const getWsUrl = () => {
-        if (import.meta.env.VITE_SPIDEY_API_BASE_URL) {
-            const base = import.meta.env.VITE_SPIDEY_API_BASE_URL.replace(/^http/, 'ws').replace(/\/$/, '');
+        const configuredBase = import.meta.env.VITE_ORBIT_API_BASE_URL || import.meta.env.VITE_SPIDEY_API_BASE_URL;
+        if (configuredBase) {
+            const base = configuredBase.replace(/^http/, 'ws').replace(/\/$/, '');
             return `${base}/ws/voice`;
         }
         if (typeof window !== 'undefined') {

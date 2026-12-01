@@ -21,6 +21,10 @@ htmlcov/
 *.pem
 *.key
 *.secret
+secrets/
+client_secret*.json
+*token*.json
+credentials.json
 
 # Local application data and generated output
 assistant.db
@@ -32,11 +36,12 @@ orbit007.db-*
 *.db-shm
 output.wav
 TTS/*.wav
-.aistudio/
 offload/
 *.log
+logs/
+backups/
 
-# Local model checkpoints and caches
+# Local model checkpoints, benchmarks, and caches
 Models/LLM/*.safetensors
 Models/LLM/*.bin
 Models/LLM/*.pt
@@ -44,8 +49,9 @@ Models/LLM/*.onnx
 Models/LLM/*.gguf
 Models/voice/
 Models/**/.cache/
+voice_bench/
 
-# Node/Vite
+# Node / Vite
 node_modules/
 **/node_modules/
 dist/
@@ -57,32 +63,20 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Nested repositories and build metadata
+# Nested repositories and build artifacts
 Kage/.git/
 *.exe
+scratch/__pycache__/
 
-# Editors and operating-system files
+# Editors, AI tools, and OS files
 .vscode/*
 !.vscode/extensions.json
 .idea/
+.aistudio/
+.kombai/
 .DS_Store
 Thumbs.db
 *.suo
 *.user
 *.swp
 *.swo
-
-# Logs and Backups
-logs/
-backups/
-
-# Local backups and scratch
-backups/
-scratch/__pycache__/
-
-# Google OAuth credentials and tokens (never commit)
-secrets/
-client_secret*.json
-*token*.json
-credentials.json
-

@@ -29,8 +29,8 @@ sys.modules.setdefault("app", sys.modules[__name__])
 # Filter benign pydub warning about missing system ffmpeg
 warnings.filterwarnings("ignore", category=RuntimeWarning, module="pydub.utils")
 
-# Set Hugging Face offline flags unless explicitly opted out with SPIDEY_ALLOW_HUB=1
-if os.environ.get("SPIDEY_ALLOW_HUB") != "1":
+# Set Hugging Face offline flags unless explicitly opted out with ORBIT_ALLOW_HUB=1 (or legacy SPIDEY_ALLOW_HUB=1)
+if (os.environ.get("ORBIT_ALLOW_HUB") or os.environ.get("SPIDEY_ALLOW_HUB")) != "1":
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")

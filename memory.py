@@ -25,11 +25,13 @@ HABIT_COMPLETION_XP = 10
 
 
 def _resolve_local_timezone() -> ZoneInfo:
-    tz_name = os.environ.get("SPIDEY_TIMEZONE", "Asia/Kolkata").strip() or "Asia/Kolkata"
+    tz_name = (
+        os.environ.get("ORBIT_TIMEZONE") or os.environ.get("SPIDEY_TIMEZONE") or "Asia/Kolkata"
+    ).strip() or "Asia/Kolkata"
     try:
         return ZoneInfo(tz_name)
     except Exception:
-        LOGGER.warning("Invalid SPIDEY_TIMEZONE %r; falling back to Asia/Kolkata", tz_name)
+        LOGGER.warning("Invalid ORBIT_TIMEZONE/SPIDEY_TIMEZONE %r; falling back to Asia/Kolkata", tz_name)
         return ZoneInfo("Asia/Kolkata")
 
 

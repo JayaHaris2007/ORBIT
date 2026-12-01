@@ -62,6 +62,7 @@ def load_env_config(env_path: Path = ENV_PATH) -> dict[str, str]:
         "OLLAMA_MODEL": "qwen3.5:4b",
         "TTS_BACKEND": "phonon",
         "LLM_BACKEND": "ollama",
+        "ORBIT_ALLOW_HUB": "1",
         "SPIDEY_ALLOW_HUB": "1",
         "ORBIT_COACH_INTERVAL_MINUTES": "45",
     }
@@ -195,7 +196,9 @@ def build_service_command(
     if service_name == "backend":
         py_exe = resolve_python_executable(base_dir)
         env.setdefault("TTS_BACKEND", cfg.get("TTS_BACKEND") or "phonon")
-        env.setdefault("SPIDEY_ALLOW_HUB", cfg.get("SPIDEY_ALLOW_HUB") or "1")
+        allow_hub = cfg.get("ORBIT_ALLOW_HUB") or cfg.get("SPIDEY_ALLOW_HUB") or "1"
+        env.setdefault("ORBIT_ALLOW_HUB", allow_hub)
+        env.setdefault("SPIDEY_ALLOW_HUB", allow_hub)
         env["PYTHONUNBUFFERED"] = "1"
         return ([py_exe, str(base_dir / "app.py"), "--server"], env, base_dir)
 
@@ -465,8 +468,6 @@ def launch_gui() -> None:
     root.configure(bg=BG)
 
     ico_path = BASE_DIR / "orbit.ico"
-    if not ico_path.is_file():
-        ico_path = BASE_DIR / "spidey.ico"
     if ico_path.is_file():
         try:
             root.iconbitmap(default=str(ico_path))

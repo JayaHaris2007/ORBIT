@@ -58,7 +58,9 @@ TTS_BACKEND = os.environ.get("TTS_BACKEND", "phonon").strip().lower() or "phonon
 PHONON_MODEL = os.environ.get("PHONON_MODEL", "hf://gradium/phonon-31m-en").strip()
 PHONON_QUANT = os.environ.get("PHONON_QUANT", "q8").strip() or "q8"
 PHONON_LANG = os.environ.get("PHONON_LANG", "en").strip() or "en"
-PHONON_VOICE = os.environ.get("SPIDEY_TTS_VOICE", "Easton").strip() or "Easton"
+PHONON_VOICE = (
+    os.environ.get("ORBIT_TTS_VOICE") or os.environ.get("SPIDEY_TTS_VOICE") or "Easton"
+).strip() or "Easton"
 TTS_CPU_THREADS = _int("TTS_CPU_THREADS", 4)
 TTS_SHARE_QWEN_LOCK = _bool("TTS_SHARE_QWEN_LOCK", False)
 MAX_SENTENCE_CHARS = _int("VOICE_MAX_SENTENCE_CHARS", 220)

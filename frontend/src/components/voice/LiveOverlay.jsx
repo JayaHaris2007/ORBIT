@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { motion } from 'framer-motion';
-import { useSpideyBrain } from '../../context/SpideyBrainContext';
+import { useOrbitBrain } from '../../context/OrbitBrainContext';
 import { getSharedAudioQueue } from '../../services/voiceService';
 import { cleanAssistantText } from '../../utils/textUtils';
 
@@ -273,7 +273,7 @@ export default function LiveOverlay({
     learningModeActive = false,
     onOpenLearning,
 }) {
-    const brain = useSpideyBrain();
+    const brain = useOrbitBrain();
     const brainRef = useRef(brain);
     const [showStats, setShowStats] = useState(false);
     const [showLog, setShowLog] = useState(false);

@@ -1,23 +1,23 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { AppDataProvider } from './context/AppDataContext';
-import { SpideyBrainProvider } from './context/SpideyBrainContext';
+import { OrbitBrainProvider } from './context/OrbitBrainContext';
 import ErrorBoundary from './components/ErrorBoundary';
-import SpideyWorkspace from './pages/SpideyWorkspace';
+import OrbitWorkspace from './pages/OrbitWorkspace';
 
 function App() {
     return (
         <AuthProvider>
             <AppDataProvider>
-                <SpideyBrainProvider>
+                <OrbitBrainProvider>
                     <Router>
                         <ErrorBoundary>
                             <Routes>
-                                <Route path="/*" element={<SpideyWorkspace />} />
+                                <Route path="/*" element={<OrbitWorkspace />} />
                             </Routes>
                         </ErrorBoundary>
                     </Router>
-                </SpideyBrainProvider>
+                </OrbitBrainProvider>
             </AppDataProvider>
         </AuthProvider>
     );

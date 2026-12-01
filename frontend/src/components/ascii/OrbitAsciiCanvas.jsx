@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useSpideyBrain } from '../../context/SpideyBrainContext';
+import { useOrbitBrain } from '../../context/OrbitBrainContext';
 import { getSharedAudioQueue } from '../../services/voiceService';
 
 // Warm S.P.I.D.E.Y Obsidian / Warm Ash / Burnt Ember / Incandescent Highlight palette
@@ -55,10 +55,10 @@ function getKeySpatialPos(rawKey) {
  *   and a sleek bottom-to-top transmission scanline sweep on Enter/Send.
  * - Voice & AI: live acoustic wave elevation and thinking/streaming momentum.
  */
-export default function SpideyAsciiCanvas({ className = '', paused = false, position = 'fixed' }) {
+export default function OrbitAsciiCanvas({ className = '', paused = false, position = 'fixed' }) {
     const containerRef = useRef(null);
     const canvasRef = useRef(null);
-    const brain = useSpideyBrain();
+    const brain = useOrbitBrain();
     const brainRef = useRef(brain);
     const pausedRef = useRef(paused);
 

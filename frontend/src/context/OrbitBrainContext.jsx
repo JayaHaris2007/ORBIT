@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-const SpideyBrainContext = createContext(null);
+const OrbitBrainContext = createContext(null);
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const useSpideyBrain = () => useContext(SpideyBrainContext);
+export const useOrbitBrain = () => useContext(OrbitBrainContext);
+// eslint-disable-next-line react-refresh/only-export-components
+export const useSpideyBrain = useOrbitBrain;
 
 /**
  * Helper to broadcast AI brain state or audio level from anywhere (including hooks/non-React helpers).
@@ -38,7 +40,7 @@ export function emitBrainPulse(intensity = 1) {
     );
 }
 
-export function SpideyBrainProvider({ children }) {
+export function OrbitBrainProvider({ children }) {
     const [brainState, setBrainStateRaw] = useState('idle');
     const brainStateRef = useRef('idle');
     const audioLevelRef = useRef(0);
@@ -102,8 +104,10 @@ export function SpideyBrainProvider({ children }) {
     );
 
     return (
-        <SpideyBrainContext.Provider value={value}>
+        <OrbitBrainContext.Provider value={value}>
             {children}
-        </SpideyBrainContext.Provider>
+        </OrbitBrainContext.Provider>
     );
 }
+
+export const SpideyBrainProvider = OrbitBrainProvider;

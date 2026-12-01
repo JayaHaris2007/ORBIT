@@ -4,11 +4,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { apiRequest, apiStreamRequest, sendFrontendPresence } from '../services/api';
 import { useAppData } from '../context/AppDataContext';
 import { useAuth, useTheme } from '../context/AuthContext';
-import { useSpideyBrain } from '../context/SpideyBrainContext';
+import { useOrbitBrain } from '../context/OrbitBrainContext';
 import { cleanAssistantText } from '../utils/textUtils';
 import { useVoice } from '../hooks/useVoice';
 import { useVoiceSession } from '../hooks/useVoiceSession';
-import SpideyAsciiCanvas from '../components/ascii/SpideyAsciiCanvas';
+import OrbitAsciiCanvas from '../components/ascii/OrbitAsciiCanvas';
 import SectionCanvasCard from '../components/workspace/SectionCanvasCard';
 import TopNavbar from '../components/workspace/TopNavbar';
 import ChatHistoryDrawer from '../components/workspace/ChatHistoryDrawer';
@@ -122,11 +122,11 @@ const isTypingElement = (el) => {
     );
 };
 
-export default function SpideyWorkspace() {
+export default function OrbitWorkspace() {
     const { currentUser } = useAuth();
     const { theme } = useTheme();
     const { revision, refresh } = useAppData();
-    const brain = useSpideyBrain();
+    const brain = useOrbitBrain();
     const location = useLocation();
     const navigate = useNavigate();
 
@@ -764,7 +764,7 @@ export default function SpideyWorkspace() {
     return (
         <div className={`app-theme-${theme} relative flex h-dvh w-screen flex-col overflow-hidden bg-[#050505] text-[#F2EFE9]`}>
             {/* FULL-SCREEN INTERACTIVE TOPOGRAPHIC ASCII BACKGROUND (Paused automatically during full LiveOverlay) */}
-            <SpideyAsciiCanvas paused={isFullLiveOverlay} />
+            <OrbitAsciiCanvas paused={isFullLiveOverlay} />
             <div
                 aria-hidden="true"
                 className="pointer-events-none fixed inset-0 z-[1] bg-[radial-gradient(ellipse_at_center,transparent_25%,rgba(5,5,5,0.62)_100%)]"
