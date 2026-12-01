@@ -15,7 +15,7 @@ APScheduler==3.11.3
 
 # Agent Tools, Fuzzy Matching, Date Parsing & Web Research
 RapidFuzz==3.14.6
-dateparser==1.5.0
+dateparser==1.5.1
 regex==2026.9.29
 tavily-python==0.8.5
 
