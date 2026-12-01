@@ -35,5 +35,5 @@ discord-ext-voice-recv==0.5.2a179
 
 # Testing & Linting
 pytest==9.2.0
-httpx==0.28.1
+httpx==0.29.0
 ruff==0.17.3
