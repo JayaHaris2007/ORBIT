@@ -40,7 +40,6 @@ offload/
 *.log
 logs/
 backups/
-learning_sources/
 
 # Local model checkpoints, benchmarks, and caches
 Models/LLM/*.safetensors

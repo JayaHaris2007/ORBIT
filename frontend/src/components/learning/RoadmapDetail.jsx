@@ -4,7 +4,6 @@ import { motion } from 'framer-motion';
 import { learningService } from '../../services/learningService';
 import { useAppData } from '../../context/AppDataContext';
 import { useTheme } from '../../context/AuthContext';
-import StudySourcesTab from './StudySourcesTab';
 
 const NEXT_STATUS = {
     not_started: 'learning',
@@ -56,20 +55,6 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     const [ragSearched, setRagSearched] = useState(false);
     const [obsidianInfo, setObsidianInfo] = useState(null);
     const [syncingObsidian, setSyncingObsidian] = useState(false);
-    const [studyFolder, setStudyFolder] = useState(null);
-    const [studySources, setStudySources] = useState([]);
-    const [studyNotes, setStudyNotes] = useState([]);
-
-    const loadSources = useCallback(async (id) => {
-        try {
-            const data = await learningService.getSources(id);
-            setStudyFolder(data?.folder ?? null);
-            setStudySources(data?.sources ?? []);
-            setStudyNotes(data?.notes ?? []);
-        } catch {
-            // Optional when backend is offline / mock
-        }
-    }, []);
 
     const loadInsights = useCallback(async (id) => {
         try {
@@ -113,15 +98,6 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                 if (!cancelled) setObsidianInfo(data);
             })
             .catch(() => {});
-        learningService.getSources(roadmap.id)
-            .then((data) => {
-                if (!cancelled) {
-                    setStudyFolder(data?.folder ?? null);
-                    setStudySources(data?.sources ?? []);
-                    setStudyNotes(data?.notes ?? []);
-                }
-            })
-            .catch(() => {});
         return () => { cancelled = true; };
     }, [roadmap.id, revision]);
 
@@ -139,24 +115,8 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     const reload = async () => {
         const data = await learningService.getRoadmap(roadmap.id);
         setDetail(data);
-        await Promise.all([loadInsights(roadmap.id), loadSources(roadmap.id)]);
+        await loadInsights(roadmap.id);
         onChanged?.();
-    };
-
-    const handleStudyModeChange = async (nextMode) => {
-        if (busy || nextMode === (detail.study_mode || detail.studyMode || 'practical')) return;
-        setBusy(true);
-        setError('');
-        try {
-            const updated = await learningService.updateRoadmap(detail.id, { study_mode: nextMode });
-            setDetail((current) => ({ ...current, ...updated, studyMode: updated.study_mode ?? nextMode }));
-            await Promise.all([loadInsights(detail.id), loadSources(detail.id)]);
-            onChanged?.();
-        } catch (modeErr) {
-            setError(modeErr.message || 'Could not switch subject mode.');
-        } finally {
-            setBusy(false);
-        }
     };
 
     const handleRename = async () => {
@@ -367,8 +327,6 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     };
 
     const topics = detail.topics ?? [];
-    const studyMode = detail.study_mode || detail.studyMode || 'practical';
-    const isTheory = studyMode === 'theory';
     const completed = topics.filter((t) => t.status === 'completed').length;
     const percent = topics.length ? Math.round((completed / topics.length) * 100) : 0;
     const pendingSuggestionsCount = insights?.pending_suggestions?.length ?? 0;
@@ -486,7 +444,7 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                                         </button>
                                     </div>
                                 ) : (
-                                    <div className="flex flex-wrap items-center gap-2.5">
+                                    <div className="flex items-center gap-2.5">
                                         <h2 className="truncate text-lg font-medium text-[#F2EFE9]">
                                             {detail.name}
                                         </h2>
@@ -500,36 +458,6 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                                         >
                                             rename
                                         </button>
-                                        <div
-                                            className="ml-1 inline-flex border border-[#F2EFE9]/14 bg-[#060606] p-0.5 font-mono text-[10px]"
-                                            role="group"
-                                            aria-label="Subject mode"
-                                        >
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() => handleStudyModeChange('practical')}
-                                                className={`px-2 py-0.5 transition-colors ${
-                                                    !isTheory
-                                                        ? 'bg-[#D95D24] font-semibold text-[#060606]'
-                                                        : 'text-[#8E867D] hover:text-[#F2EFE9]'
-                                                }`}
-                                            >
-                                                Practical
-                                            </button>
-                                            <button
-                                                type="button"
-                                                disabled={busy}
-                                                onClick={() => handleStudyModeChange('theory')}
-                                                className={`px-2 py-0.5 transition-colors ${
-                                                    isTheory
-                                                        ? 'bg-[#D95D24] font-semibold text-[#060606]'
-                                                        : 'text-[#8E867D] hover:text-[#F2EFE9]'
-                                                }`}
-                                            >
-                                                Theory
-                                            </button>
-                                        </div>
                                     </div>
                                 )}
 
@@ -556,8 +484,8 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                             </button>
                         </div>
 
-                        {/* Clean 2-Tab Switcher (adapts automatically to Practical vs Theory mode) */}
-                        <div className="mt-4 flex flex-wrap items-center gap-4 font-mono text-xs">
+                        {/* Clean 2-Tab Switcher */}
+                        <div className="mt-4 flex items-center gap-4 font-mono text-xs">
                             <button
                                 type="button"
                                 onClick={() => setTab('topics')}
@@ -578,17 +506,9 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                                         : 'border-transparent text-[#7D756C] hover:text-[#F2EFE9]'
                                 }`}
                             >
-                                {isTheory ? 'Study Folder' : 'Code Folder'}
-                                {isTheory ? (
-                                    (studySources.length > 0 || studyNotes.length > 0) && (
-                                        <span className="ml-1.5 text-[#D95D24]">
-                                            ({studySources.length})
-                                        </span>
-                                    )
-                                ) : (
-                                    pendingSuggestionsCount > 0 && (
-                                        <span className="ml-1.5 text-[#D95D24]">({pendingSuggestionsCount})</span>
-                                    )
+                                Code Folder
+                                {pendingSuggestionsCount > 0 && (
+                                    <span className="ml-1.5 text-[#D95D24]">({pendingSuggestionsCount})</span>
                                 )}
                             </button>
                         </div>
@@ -657,18 +577,6 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                                     </div>
                                 )}
                             </div>
-                        ) : isTheory ? (
-                            <StudySourcesTab
-                                roadmapId={detail.id}
-                                folder={studyFolder || insights?.folder || null}
-                                sources={studySources}
-                                notes={studyNotes}
-                                obsidianConfigured={Boolean(obsidianInfo?.configured && obsidianInfo?.vault_exists)}
-                                onFolderLinked={reload}
-                                onRefresh={() => loadSources(detail.id)}
-                                onOpenObsidianNote={handleOpenObsidianNote}
-                                onError={setError}
-                            />
                         ) : (
                             /* Dedicated Code Folder & Hybrid RAG Tab */
                             <div className="space-y-5">

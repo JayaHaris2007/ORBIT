@@ -6,7 +6,6 @@ const MOCK_ENABLED = import.meta.env.VITE_LEARNING_MOCK === 'true';
 
 const normalizeRoadmap = (roadmap) => ({
     ...roadmap,
-    studyMode: roadmap.study_mode ?? 'practical',
     topicCount: roadmap.topic_count ?? 0,
     completedCount: roadmap.completed_count ?? 0,
     inProgressCount: roadmap.in_progress_count ?? 0,
@@ -685,59 +684,5 @@ export const learningService = {
             method: 'POST',
             body: JSON.stringify({ force, use_ai: useAi }),
         });
-    },
-
-    // Theory Study Sources (PPTX, PDF, DOCX, MD, TXT) & Grounded Study Notes
-    getSources: async (roadmapId) => {
-        if (MOCK_ENABLED) return { sources: [], notes: [] };
-        return apiRequest(`/api/learning/roadmaps/${roadmapId}/sources`);
-    },
-
-    uploadSources: async (roadmapId, files, { topicId = null, autoNotes = false } = {}) => {
-        if (MOCK_ENABLED) return { uploaded: [], errors: [], generated_notes: [], sources: [], notes: [] };
-        const form = new FormData();
-        for (const file of files) {
-            form.append('files', file);
-        }
-        if (topicId != null && String(topicId).trim() !== '') {
-            form.append('topic_id', String(topicId));
-        }
-        form.append('auto_notes', autoNotes ? 'true' : 'false');
-        return apiRequest(`/api/learning/roadmaps/${roadmapId}/sources/upload`, {
-            method: 'POST',
-            body: form,
-        });
-    },
-
-    deleteSource: async (docId) => {
-        if (MOCK_ENABLED) return { status: 'deleted', id: docId };
-        return apiRequest(`/api/learning/sources/${docId}`, { method: 'DELETE' });
-    },
-
-    generateSourceNotes: async (roadmapId, { docId = null, topicId = null, useAi = true, syncObsidian = true, maxNotes = 6 } = {}) => {
-        if (MOCK_ENABLED) return { generated_count: 0, notes: [], all_notes: [] };
-        const body = { use_ai: useAi, sync_obsidian: syncObsidian, max_notes: maxNotes };
-        if (docId != null) body.doc_id = docId;
-        if (topicId != null) body.topic_id = topicId;
-        return apiRequest(`/api/learning/roadmaps/${roadmapId}/sources/generate-notes`, {
-            method: 'POST',
-            body: JSON.stringify(body),
-        });
-    },
-
-    deleteStudyNote: async (noteId) => {
-        if (MOCK_ENABLED) return { status: 'deleted', id: noteId };
-        return apiRequest(`/api/learning/notes/${noteId}`, { method: 'DELETE' });
-    },
-
-    searchSources: async (query, roadmapId = null, limit = 5) => {
-        if (MOCK_ENABLED) return [];
-        const body = { query, limit };
-        if (roadmapId != null) body.roadmap_id = roadmapId;
-        const res = await apiRequest('/api/learning/sources/search', {
-            method: 'POST',
-            body: JSON.stringify(body),
-        });
-        return res.results ?? [];
     },
 };

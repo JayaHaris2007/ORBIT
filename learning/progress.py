@@ -317,7 +317,6 @@ def roadmap_summaries() -> list[dict[str, Any]]:
                     "id": roadmap["id"],
                     "name": roadmap["name"],
                     "category": roadmap["category"],
-                    "study_mode": dict(roadmap).get("study_mode", "practical"),
                     "description": roadmap["description"],
                     "created_at": roadmap["created_at"],
                     "topic_count": total,
@@ -554,21 +553,13 @@ def get_roadmap(roadmap_id: int) -> dict[str, Any] | None:
     return roadmap
 
 
-def create_roadmap(
-    name: str,
-    category: str = "technical",
-    description: str = "",
-    study_mode: str = "practical",
-) -> dict[str, Any]:
+def create_roadmap(name: str, category: str = "technical", description: str = "") -> dict[str, Any]:
     clean_name = name.strip()
     if not clean_name:
         raise ValueError("Roadmap name cannot be empty.")
     cat = category.strip().lower() if category else "technical"
     if cat not in schema.ROADMAP_CATEGORIES:
         cat = "technical"
-    mode = (study_mode or "practical").strip().lower()
-    if mode not in schema.STUDY_MODES:
-        mode = "practical"
     with schema.connect() as connection:
         existing = connection.execute(
             "SELECT id FROM roadmaps WHERE lower(name) = lower(?)",
@@ -577,8 +568,8 @@ def create_roadmap(
         if existing is not None:
             raise ValueError("A roadmap with that name already exists.")
         cursor = connection.execute(
-            "INSERT INTO roadmaps (name, category, study_mode, description, created_at) VALUES (?, ?, ?, ?, ?)",
-            (clean_name, cat, mode, description.strip(), _now()),
+            "INSERT INTO roadmaps (name, category, description, created_at) VALUES (?, ?, ?, ?)",
+            (clean_name, cat, description.strip(), _now()),
         )
         row = connection.execute("SELECT * FROM roadmaps WHERE id = ?", (cursor.lastrowid,)).fetchone()
     return dict(row)
@@ -591,7 +582,7 @@ def update_roadmap(roadmap_id: int, **updates: Any) -> dict[str, Any]:
             raise ValueError("Roadmap not found.")
         fields: list[str] = []
         values: list[Any] = []
-        for field in ("name", "category", "study_mode", "description"):
+        for field in ("name", "category", "description"):
             if field in updates and updates[field] is not None:
                 fields.append(f"{field} = ?")
                 values.append(updates[field])
@@ -1004,7 +995,6 @@ def import_learning_path(
     topics: list[str] | None = None,
     modules: list[dict[str, Any]] | None = None,
     category: str = "technical",
-    study_mode: str = "practical",
     description: str = "",
     priority: int = 2,
     auto_generate_if_empty: bool = True,
@@ -1083,7 +1073,7 @@ def import_learning_path(
             )
         else:
             desc = f"Structured learning path for {roadmap_name} ({len(structured_pairs)} sub-topics)."
-        rm = create_roadmap(roadmap_name, category=cat, description=desc, study_mode=study_mode)
+        rm = create_roadmap(roadmap_name, category=cat, description=desc)
         roadmap_id = int(rm["id"])
         created_roadmap = True
 

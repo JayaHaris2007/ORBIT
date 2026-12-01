@@ -66,31 +66,17 @@ def _target_folder_links(roadmap_id: int | None = None) -> list[dict[str, Any]]:
     return links
 
 
-def _roadmap_study_mode(roadmap_id: int) -> str:
-    rm = progress.get_roadmap(roadmap_id)
-    if rm is None:
-        return "practical"
-    return str(rm.get("study_mode") or "practical").lower()
-
-
 def _snapshot_folder_hashes(links: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
-    """Fast baseline snapshot: ``{str(roadmap_id): {rel_path: sha256}}`` across code & theory folders."""
-    from . import sources
-
+    """Fast baseline snapshot: ``{str(roadmap_id): {rel_path: sha256}}``."""
     snapshot: dict[str, dict[str, str]] = {}
     for link in links:
-        rm_id_int = int(link["roadmap_id"])
-        rm_id = str(rm_id_int)
+        rm_id = str(link["roadmap_id"])
         root = Path(str(link["folder_path"]))
         if not root.exists() or not root.is_dir():
             snapshot[rm_id] = {}
             continue
         file_map: dict[str, str] = {}
-        mode = _roadmap_study_mode(rm_id_int)
-        files = (
-            sources.discover_study_files(root) if mode == "theory" else code_rag._discover_source_files(root)
-        )
-        for fpath in files:
+        for fpath in code_rag._discover_source_files(root):
             try:
                 rel = fpath.relative_to(root).as_posix()
                 file_map[rel] = hashlib.sha256(fpath.read_bytes()).hexdigest()
@@ -396,75 +382,44 @@ def _process_session_updates(
 
     for rm_id in target_rm_ids:
         changed_map = changed_by_rm.get(rm_id) or {}
-        mode = _roadmap_study_mode(rm_id)
+        if code_rag.get_folder_link(rm_id) is not None:
+            try:
+                sync_res = code_rag.sync_roadmap_folder(rm_id, embed=embed)
+                for s in sync_res.get("new_suggestions") or []:
+                    new_suggestions.append(s)
+            except Exception as exc:
+                LOGGER.debug("Learning mode code sync error (roadmap %s): %s", rm_id, exc)
+                if not catch_up_missing:
+                    continue
 
-        if mode == "theory":
-            from . import sources
-
-            if code_rag.get_folder_link(rm_id) is not None:
-                try:
-                    sources.sync_study_folder(rm_id)
-                except Exception as exc:
-                    LOGGER.debug("Learning mode study-folder sync error (roadmap %s): %s", rm_id, exc)
-            if sources.list_source_docs(rm_id):
-                try:
-                    note_res = sources.generate_notes_from_sources(
-                        rm_id,
-                        use_ai=use_ai,
-                        sync_obsidian=obs_ready,
-                        llm_fn=llm_fn,
-                    )
-                    for n in note_res.get("notes") or []:
-                        note_summary = {
-                            "title": n["title"],
-                            "rel_note_path": n.get("obsidian_rel_path") or "",
-                            "obsidian_uri": n.get("obsidian_uri"),
-                            "used_ai": n.get("used_ai", False),
-                            "source_files": n.get("source_labels") or [],
-                        }
-                        new_notes_this_pass.append(note_summary)
-                        generated_notes = [x for x in generated_notes if x.get("title") != n["title"]]
-                        generated_notes.append(note_summary)
-                except Exception as exc:
-                    LOGGER.warning("Theory study-note sync error during Learning Mode: %s", exc)
-        else:
-            if code_rag.get_folder_link(rm_id) is not None:
-                try:
-                    sync_res = code_rag.sync_roadmap_folder(rm_id, embed=embed)
-                    for s in sync_res.get("new_suggestions") or []:
-                        new_suggestions.append(s)
-                except Exception as exc:
-                    LOGGER.debug("Learning mode code sync error (roadmap %s): %s", rm_id, exc)
-                    if not catch_up_missing:
-                        continue
-
-            if obs_ready:
-                try:
-                    only_paths = None if (force or catch_up_missing) else set(changed_map.keys())
-                    obs_res = obsidian.sync_roadmap_to_obsidian(
-                        rm_id,
-                        only_rel_paths=only_paths,
-                        force=force,
-                        use_ai=use_ai,
-                        sync_code_first=False,
-                        include_completed_without_code=bool(force or catch_up_missing),
-                        llm_fn=llm_fn,
-                    )
-                    for note in obs_res.get("written") or []:
-                        note_summary = {
-                            "title": note["title"],
-                            "rel_note_path": note["rel_note_path"],
-                            "obsidian_uri": note["obsidian_uri"],
-                            "used_ai": note["used_ai"],
-                            "source_files": note["source_files"],
-                        }
-                        new_notes_this_pass.append(note_summary)
-                        generated_notes = [
-                            n for n in generated_notes if n.get("rel_note_path") != note["rel_note_path"]
-                        ]
-                        generated_notes.append(note_summary)
-                except Exception as exc:
-                    LOGGER.warning("Obsidian note sync error during Learning Mode: %s", exc)
+        if obs_ready:
+            try:
+                only_paths = None if (force or catch_up_missing) else set(changed_map.keys())
+                obs_res = obsidian.sync_roadmap_to_obsidian(
+                    rm_id,
+                    only_rel_paths=only_paths,
+                    force=force,
+                    use_ai=use_ai,
+                    sync_code_first=False,
+                    include_completed_without_code=bool(force or catch_up_missing),
+                    llm_fn=llm_fn,
+                )
+                for note in obs_res.get("written") or []:
+                    note_summary = {
+                        "title": note["title"],
+                        "rel_note_path": note["rel_note_path"],
+                        "obsidian_uri": note["obsidian_uri"],
+                        "used_ai": note["used_ai"],
+                        "source_files": note["source_files"],
+                    }
+                    new_notes_this_pass.append(note_summary)
+                    # Deduplicate by rel_note_path in session record
+                    generated_notes = [
+                        n for n in generated_notes if n.get("rel_note_path") != note["rel_note_path"]
+                    ]
+                    generated_notes.append(note_summary)
+            except Exception as exc:
+                LOGGER.warning("Obsidian note sync error during Learning Mode: %s", exc)
 
         # Mark processed hashes only after syncing
         rm_proc = processed.setdefault(str(rm_id), {})

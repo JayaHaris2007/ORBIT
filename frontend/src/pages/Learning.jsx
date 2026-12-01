@@ -27,7 +27,6 @@ const Learning = () => {
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [newName, setNewName] = useState('');
     const [newCategory, setNewCategory] = useState('technical');
-    const [newStudyMode, setNewStudyMode] = useState('practical');
     const [newTopicsText, setNewTopicsText] = useState('');
     const [autoSubtopics, setAutoSubtopics] = useState(true);
     const [roadmapToDelete, setRoadmapToDelete] = useState(null);
@@ -108,21 +107,15 @@ const Learning = () => {
                 await learningService.importRoadmap({
                     name: newName.trim() || undefined,
                     category: newCategory,
-                    study_mode: newStudyMode,
                     raw_text: newTopicsText.trim() || undefined,
                     auto_subtopics: autoSubtopics,
                 });
             } else {
-                await learningService.createRoadmap({
-                    name: newName.trim(),
-                    category: newCategory,
-                    study_mode: newStudyMode,
-                });
+                await learningService.createRoadmap({ name: newName.trim(), category: newCategory });
             }
             setNewName('');
             setNewTopicsText('');
             setNewCategory('technical');
-            setNewStudyMode('practical');
             setIsCreateOpen(false);
             await loadAll();
         } catch (createError) {
@@ -259,8 +252,6 @@ const Learning = () => {
                                                     {roadmap.name}
                                                 </h3>
                                                 <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[#7D756C]">
-                                                    {roadmap.studyMode === 'theory' ? 'theory' : 'practical'}
-                                                    {' · '}
                                                     {roadmap.category}
                                                     {roadmap.folderLink ? ' · folder linked' : ''}
                                                 </p>
@@ -405,36 +396,6 @@ const Learning = () => {
                                                 />
                                                 <span>Auto-generate sub-topics if blank</span>
                                             </label>
-                                        </div>
-
-                                        <div>
-                                            <label className="mb-1.5 block font-mono text-[11px] text-[#8E867D]">
-                                                Subject Type
-                                            </label>
-                                            <div className="grid grid-cols-2 gap-2 font-mono text-xs">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setNewStudyMode('practical')}
-                                                    className={`border py-2 transition-colors ${
-                                                        newStudyMode === 'practical'
-                                                            ? 'border-[#D95D24] bg-[#D95D24] font-semibold text-[#060606]'
-                                                            : 'border-[#F2EFE9]/14 bg-[#060606] text-[#8E867D] hover:text-[#F2EFE9]'
-                                                    }`}
-                                                >
-                                                    Practical (Code Folder)
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setNewStudyMode('theory')}
-                                                    className={`border py-2 transition-colors ${
-                                                        newStudyMode === 'theory'
-                                                            ? 'border-[#D95D24] bg-[#D95D24] font-semibold text-[#060606]'
-                                                            : 'border-[#F2EFE9]/14 bg-[#060606] text-[#8E867D] hover:text-[#F2EFE9]'
-                                                    }`}
-                                                >
-                                                    Theory (Slides & PDFs)
-                                                </button>
-                                            </div>
                                         </div>
 
                                         <div className="grid grid-cols-3 gap-2 font-mono text-xs">

@@ -496,7 +496,7 @@ def _build_initial_messages(
             # Inject Hybrid Code RAG + exact roadmap Completed/Not-Yet-Learned context for code/learning/DSA turns
             schema_init = getattr(deps, "learning_schema_initialized", None)
             if callable(schema_init) and schema_init():
-                from learning import code_rag, sources
+                from learning import code_rag
 
                 rag_ctx = code_rag.build_rag_prompt_context(
                     prompt,
@@ -506,9 +506,6 @@ def _build_initial_messages(
                 )
                 if rag_ctx:
                     system_text += f"\n\n{rag_ctx}"
-                source_rag_ctx = sources.build_source_rag_context(prompt, limit=3)
-                if source_rag_ctx:
-                    system_text += f"\n\n{source_rag_ctx}"
     except Exception:
         pass
 
