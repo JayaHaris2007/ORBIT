@@ -102,36 +102,44 @@ except ValueError:
 _ollama_ready: bool = False
 logging.getLogger("orbit007").info("LLM backend: ollama (%s @ %s)", OLLAMA_MODEL, OLLAMA_URL)
 
-import assistant_tone  # noqa: E402, F401
-from agent.confirm import ConfirmationManager  # noqa: E402
-from agent.deps import AgentDeps  # noqa: E402
-from agent.gemini import (  # noqa: E402, F401
+import assistant_tone  # noqa: F401
+from agent.confirm import ConfirmationManager
+from agent.deps import AgentDeps
+from agent.gemini import (  # noqa: F401
     gemini_chat_request,
     get_active_gemini_config,
     is_gemini_active,
     reset_request_gemini_config,
     set_request_gemini_config,
 )
-from agent.loop import AgentResult, close_http_sessions, run_agent_loop, run_agent_loop_stream  # noqa: E402, F401
-from learning import classifier as learning_classifier  # noqa: E402, F401
-from learning import code_rag as learning_code_rag  # noqa: E402, F401
-from learning import nudges as learning_nudges  # noqa: E402, F401
-from learning import progress as learning_progress  # noqa: E402
-from learning import roadmaps as learning_roadmaps  # noqa: E402, F401
-from learning import schema as learning_schema  # noqa: E402
-from learning.router import router as learning_router  # noqa: E402
-from memory import LOCAL_TIMEZONE, MAX_RETRIEVED_MEMORIES, MemoryStore  # noqa: E402, F401
-from research.router import router as research_router  # noqa: E402
-from research.search_engine import (  # noqa: E402, F401
+from agent.loop import AgentResult, close_http_sessions, run_agent_loop, run_agent_loop_stream  # noqa: F401
+from learning import classifier as learning_classifier  # noqa: F401
+from learning import code_rag as learning_code_rag  # noqa: F401
+from learning import nudges as learning_nudges  # noqa: F401
+from learning import progress as learning_progress
+from learning import roadmaps as learning_roadmaps  # noqa: F401
+from learning import schema as learning_schema
+from learning.router import router as learning_router
+from memory import LOCAL_TIMEZONE, MAX_RETRIEVED_MEMORIES, MemoryStore  # noqa: F401
+from research.router import router as research_router
+from research.search_engine import (  # noqa: F401
     SearchFailed,
     SearchNotConfigured,
+)
+from research.search_engine import (
     search as web_search,
 )
-from voice.config import purge_voice_tmp  # noqa: E402
-from voice.router import (  # noqa: E402
+from voice.config import purge_voice_tmp
+from voice.router import (
     router as voice_router,
+)
+from voice.router import (
     set_chat_handler as set_voice_chat_handler,
+)
+from voice.router import (
     set_stream_chat_handler as set_voice_stream_chat_handler,
+)
+from voice.router import (
     ws_router as voice_ws_router,
 )
 
@@ -143,7 +151,7 @@ reminder_scheduler = BackgroundScheduler(timezone=LOCAL_TIMEZONE)
 MAIN_LOOP: asyncio.AbstractEventLoop | None = None
 
 # Service layer re-exports (preserves `app.*` interface for tests, bridge, and Discord bot)
-from services.command_router import (  # noqa: E402, F401
+from services.command_router import (  # noqa: F401
     _daily_briefing_command,
     _extract_context_entities,
     _handle_local_command,
@@ -152,7 +160,7 @@ from services.command_router import (  # noqa: E402, F401
     _resolve_contextual_mutation,
     _xp_status_command,
 )
-from services.learning_commands import (  # noqa: E402, F401
+from services.learning_commands import (  # noqa: F401
     _clean_topic_reference,
     _extract_learning_context,
     _learning_command,
@@ -169,7 +177,7 @@ from services.learning_commands import (  # noqa: E402, F401
     _resolve_roadmap_from_context_or_ref,
     _resolve_topic_from_context_or_ref,
 )
-from services.learning_hooks import (  # noqa: E402, F401
+from services.learning_hooks import (  # noqa: F401
     WEEKLY_LEARNING_NUDGE_JOB,
     _fallback_llm_for_learning,
     _learning_on_task_completed,
@@ -179,21 +187,7 @@ from services.learning_hooks import (  # noqa: E402, F401
     _weekly_learning_nudge,
     init_learning_module,
 )
-from services.proactive_coach import (  # noqa: E402, F401
-    PROACTIVE_COACH_JOB_ID,
-    build_proactive_checkin,
-    deliver_proactive_checkin,
-    get_active_frontend_chat_id,
-    get_proactive_snapshot,
-    is_frontend_active,
-    is_proactive_notification_key,
-    mark_frontend_active,
-    mark_frontend_inactive,
-    proactive_coach_command as _proactive_coach_command,
-    run_scheduled_proactive_checkins,
-    schedule_proactive_coach,
-)
-from services.llm import (  # noqa: E402, F401
+from services.llm import (  # noqa: F401
     DEFAULT_SYSTEM_PROMPT,
     TOKENS_BRIEF,
     TOKENS_DEFAULT,
@@ -221,7 +215,20 @@ from services.llm import (  # noqa: E402, F401
     select_generation_context,
     set_request_ollama_model,
 )
-from services.productivity_parsers import (  # noqa: E402, F401
+from services.proactive_coach import (  # noqa: F401
+    PROACTIVE_COACH_JOB_ID,
+    build_proactive_checkin,
+    deliver_proactive_checkin,
+    get_active_frontend_chat_id,
+    get_proactive_snapshot,
+    is_frontend_active,
+    is_proactive_notification_key,
+    mark_frontend_active,
+    mark_frontend_inactive,
+    run_scheduled_proactive_checkins,
+    schedule_proactive_coach,
+)
+from services.productivity_parsers import (  # noqa: F401
     _complete_habit,
     _complete_task,
     _extract_task_due_date,
@@ -242,7 +249,6 @@ from services.productivity_parsers import (  # noqa: E402, F401
     _parse_completion_target,
     _parse_generic_delete,
     _parse_habit_completion,
-    _strip_delete_filler,
     _parse_habit_delete,
     _parse_habit_rename,
     _parse_habit_uncomplete,
@@ -255,12 +261,13 @@ from services.productivity_parsers import (  # noqa: E402, F401
     _parse_web_search_query,
     _reopen_all_tasks,
     _search_snippet,
+    _strip_delete_filler,
     _task_completion_line,
     _uncomplete_all_habits,
     _uncomplete_habit,
     _web_search_reply,
 )
-from services.profile_and_nav import (  # noqa: E402, F401
+from services.profile_and_nav import (  # noqa: F401
     _PAGE_ALIASES,
     _assistant_intro_answer,
     _builder_names,
@@ -281,7 +288,7 @@ from services.profile_and_nav import (  # noqa: E402, F401
     _user_fact_memories,
     _user_name,
 )
-from services.reminders import (  # noqa: E402, F401
+from services.reminders import (  # noqa: F401
     _cancel_reminder_unified,
     _create_reminder_unified,
     _ensure_chat_exists,
@@ -305,7 +312,7 @@ from services.reminders import (  # noqa: E402, F401
     _schedule_reminder,
     _validate_recurrence,
 )
-from services.voice_ws import (  # noqa: E402, F401
+from services.voice_ws import (  # noqa: F401
     ConnectionManager,
     _cleanup_temp_audio,
     _cleanup_tts,
@@ -497,17 +504,19 @@ async def handle_http_error(request: Request, error: HTTPException):
     return JSONResponse(status_code=error.status_code, content={"detail": msg, "error": msg})
 
 
-from routers.chat import (  # noqa: E402, F401
+from routers.chat import (  # noqa: F401
     ChatPayload,
     api_chat,
     generate,
     generate_stream,
-    router as chat_router,
     websocket_agent_endpoint,
 )
-from routers.health import health, router as health_router  # noqa: E402, F401
-from routers.routines import router as routines_router  # noqa: E402, F401
-from routers.productivity import (  # noqa: E402, F401
+from routers.chat import (
+    router as chat_router,
+)
+from routers.health import health  # noqa: F401
+from routers.health import router as health_router
+from routers.productivity import (  # noqa: F401
     ReminderCreatePayload,
     ReminderUpdatePayload,
     api_create_reminder,
@@ -533,12 +542,15 @@ from routers.productivity import (  # noqa: E402, F401
     list_notifications,
     list_tasks,
     nudge_task,
-    router as productivity_router,
     set_habit_completion,
     update_habit,
     update_memory,
     update_task,
 )
+from routers.productivity import (
+    router as productivity_router,
+)
+from routers.routines import router as routines_router
 
 
 async def _voice_chat_turn(prompt: str, chat_id: str | None = None):

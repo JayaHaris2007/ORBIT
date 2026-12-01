@@ -87,14 +87,14 @@ class STT:
 
         try:
             if self.engine in {"whisper_local", "whisper"}:
-                try:
-                    import whisper
+                import importlib.util
+
+                if importlib.util.find_spec("whisper") is not None:
                     return recognizer.recognize_whisper(
                         audio, model=self.model, language=self.language
                     ).strip()
-                except (ImportError, ModuleNotFoundError):
-                    log.info("Local whisper package not installed; falling back to SpeechRecognition Google recognizer.")
-                    return recognizer.recognize_google(audio, language=self.language).strip()
+                log.info("Local whisper package not installed; falling back to SpeechRecognition Google recognizer.")
+                return recognizer.recognize_google(audio, language=self.language).strip()
 
             if self.engine == "google":
                 return recognizer.recognize_google(audio, language=self.language).strip()

@@ -28,7 +28,7 @@ class PhononEngine:
         self._tts: Any | None = None
         self._lock = threading.Lock()
 
-    def load(self) -> "PhononEngine":
+    def load(self) -> PhononEngine:
         import ptts
 
         started = time.perf_counter()

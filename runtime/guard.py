@@ -6,6 +6,7 @@ If a second process attempts to start, it is refused immediately.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import socket
@@ -73,8 +74,6 @@ def release_model_process_lock() -> None:
     """Release the process lock socket."""
     global _GUARD_SOCKET
     if _GUARD_SOCKET is not None:
-        try:
+        with contextlib.suppress(Exception):
             _GUARD_SOCKET.close()
-        except Exception:
-            pass
         _GUARD_SOCKET = None

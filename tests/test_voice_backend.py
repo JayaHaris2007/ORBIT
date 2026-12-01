@@ -3,13 +3,13 @@
 import asyncio
 import threading
 from unittest.mock import MagicMock, patch
+
 import numpy as np
 from fastapi.testclient import TestClient
 
 import app
-from voice import config, sentences, session, stt, text_clean, tts
+from voice import sentences, session, stt, text_clean, tts
 from voice.phonon_engine import PhononEngine
-
 
 # --- 1. Text Cleaner Tests ---
 
@@ -131,7 +131,7 @@ def test_voice_session_reset_wipes_transient_buffers():
 
 def test_phonon_invalid_voice_uses_first_catalog(monkeypatch):
     class FakeTTS:
-        voices = ["Easton", "Other"]
+        voices = ("Easton", "Other")
 
         def __init__(self, *args, **kwargs):
             pass
@@ -224,6 +224,7 @@ def test_stt_whisper_fallback_and_silence():
 def test_ws_voice_streams_sentences_and_partial_captions(temp_db, monkeypatch):
     """Verify /ws/voice streams partial captions and synthesizes sentences concurrently."""
     import json
+
     from voice import router as voice_router
 
     fake_stt = MagicMock()

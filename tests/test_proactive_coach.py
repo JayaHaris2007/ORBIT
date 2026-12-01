@@ -1,6 +1,7 @@
 """Tests for proactive coach check-ins, automatic suggestions, quiet hours, and concise spoken summaries."""
 
 from datetime import datetime
+
 from fastapi.testclient import TestClient
 
 import app

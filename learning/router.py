@@ -7,10 +7,11 @@ HTTPException and shaped into ``{"error": "..."}`` by the global handler.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
@@ -23,7 +24,7 @@ router = APIRouter(prefix="/api/learning", tags=["learning"])
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _get_roadmap(roadmap_id: int) -> dict[str, Any]:
@@ -108,10 +109,8 @@ def import_roadmap(payload: schema.LearningPathImportIn = Body(...)) -> dict[str
             priority=payload.priority,
             auto_generate_if_empty=payload.auto_subtopics,
         )
-        try:
+        with contextlib.suppress(Exception):
             classifier.suggest_links_for_all_open_tasks()
-        except Exception:
-            pass
         return res
     except ValueError as err:
         raise HTTPException(400, str(err)) from err
@@ -132,10 +131,8 @@ def bulk_create_topics(
             priority=payload.priority,
             auto_generate_if_empty=False,
         )
-        try:
+        with contextlib.suppress(Exception):
             classifier.suggest_links_for_all_open_tasks()
-        except Exception:
-            pass
         return res
     except ValueError as err:
         raise HTTPException(400, str(err)) from err

@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import sys
@@ -40,7 +41,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 try:
@@ -128,29 +129,19 @@ class OllamaVerifier:
         """Clean up all temporary entities created during tests."""
         print("\n--- Cleaning up temporary verification artifacts ---")
         for tid in self.created_tasks:
-            try:
+            with contextlib.suppress(Exception):
                 self.http_delete(f"/api/tasks/{tid}")
-            except Exception:
-                pass
         for hid in self.created_habits:
-            try:
+            with contextlib.suppress(Exception):
                 self.http_delete(f"/api/habits/{hid}")
-            except Exception:
-                pass
         for rid in self.created_reminders:
-            try:
+            with contextlib.suppress(Exception):
                 self.http_delete(f"/api/reminders/{rid}")
-            except Exception:
-                pass
         for mid in self.created_memories:
-            try:
+            with contextlib.suppress(Exception):
                 self.http_delete(f"/api/memories/{mid}")
-            except Exception:
-                pass
-        try:
+        with contextlib.suppress(Exception):
             self.http_delete(f"/api/chats/{self.chat_id}")
-        except Exception:
-            pass
         print("Cleanup completed.")
 
     # --- Check 1: Ollama Direct ---
@@ -226,7 +217,6 @@ class OllamaVerifier:
         start = time.perf_counter()
         try:
             data = self.http_get("/api/health", timeout=5)
-            status = data.get("status")
             backend = data.get("llm_backend")
             reachable = data.get("llm_reachable")
             scheduler = data.get("scheduler_running")
@@ -315,12 +305,12 @@ class OllamaVerifier:
 
             # 2. List tasks
             t0 = time.perf_counter()
-            r_list = self.http_post("/api/generate", {"prompt": "list tasks", "chat_id": self.chat_id}, timeout=5)
+            self.http_post("/api/generate", {"prompt": "list tasks", "chat_id": self.chat_id}, timeout=5)
             d2 = time.perf_counter() - t0
 
             # 3. Complete task
             t0 = time.perf_counter()
-            r_comp = self.http_post("/api/generate", {"prompt": "complete task Buy groceries for dinner", "chat_id": self.chat_id}, timeout=5)
+            self.http_post("/api/generate", {"prompt": "complete task Buy groceries for dinner", "chat_id": self.chat_id}, timeout=5)
             d3 = time.perf_counter() - t0
 
             # 4. Create habit
@@ -494,16 +484,19 @@ class OllamaVerifier:
             audio_url = response_pkt.get("audio_url")
             audio_note = "no audio_url generated"
             if audio_url:
-                # Fetch audio wav
+                # Fetch audio wav in a worker thread so the event loop stays non-blocking
                 wav_url = self.base_url + audio_url
                 req = urllib.request.Request(wav_url, headers=self._headers())
-                with urllib.request.urlopen(req, timeout=10) as r:
-                    content_type = r.headers.get("Content-Type", "")
-                    wav_bytes = r.read()
-                    if len(wav_bytes) > 100:
-                        audio_note = f"WAV fetched: {len(wav_bytes)} bytes ({content_type})"
-                    else:
-                        return False, f"WAV file empty or truncated: {len(wav_bytes)} bytes", time.perf_counter() - start
+
+                def _fetch_wav() -> tuple[str, bytes]:
+                    with urllib.request.urlopen(req, timeout=10) as r:
+                        return r.headers.get("Content-Type", ""), r.read()
+
+                content_type, wav_bytes = await asyncio.to_thread(_fetch_wav)
+                if len(wav_bytes) > 100:
+                    audio_note = f"WAV fetched: {len(wav_bytes)} bytes ({content_type})"
+                else:
+                    return False, f"WAV file empty or truncated: {len(wav_bytes)} bytes", time.perf_counter() - start
 
             return True, f"Agent turn completed, text length: {len(response_pkt.get('text', ''))}, {audio_note}", time.perf_counter() - start
 
@@ -533,7 +526,7 @@ class OllamaVerifier:
         ]
 
         def call_chat(prompt_info: tuple[str, str]) -> tuple[bool, str]:
-            p, expected = prompt_info
+            p, _expected = prompt_info
             res = self.http_post("/api/generate", {"prompt": p}, timeout=30)
             ans = res.get("response", "")
             return bool(ans.strip()), ans
@@ -647,7 +640,7 @@ class OllamaVerifier:
 
     def generate_report(self) -> None:
         report_path = "VERIFICATION_REPORT.md"
-        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        now_str = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
         lines = [
             "# ORBIT007 — Ollama Backend Verification Report",

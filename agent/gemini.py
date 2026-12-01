@@ -220,7 +220,7 @@ def _extract_parts(candidate: dict[str, Any]) -> tuple[str, list[dict[str, Any]]
     for part in parts:
         if not isinstance(part, dict):
             continue
-        if "text" in part and part["text"]:
+        if part.get("text"):
             texts.append(str(part["text"]))
         if "functionCall" in part and isinstance(part["functionCall"], dict):
             fc = part["functionCall"]
@@ -342,7 +342,7 @@ async def gemini_chat_stream(
     api_key: str,
     model: str = DEFAULT_GEMINI_MODEL,
     tools: list[dict[str, Any]] | None = None,
-    timeout: float = 60.0,
+    timeout: float = 60.0,  # noqa: ASYNC109
     max_tokens: int = 512,
 ) -> AsyncGenerator[dict[str, Any], None]:
     """Yield normalized chat chunks from Gemini's SSE `streamGenerateContent` endpoint."""

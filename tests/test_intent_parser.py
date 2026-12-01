@@ -6,6 +6,7 @@ and queries that fall through to the LLM.
 """
 
 import pytest
+
 import app
 
 

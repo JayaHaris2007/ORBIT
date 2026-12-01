@@ -18,14 +18,16 @@ When Learning Mode is ON:
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from apscheduler.triggers.interval import IntervalTrigger
 
@@ -40,7 +42,7 @@ SESSION_PRACTICE_XP = 15
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _app():
@@ -60,9 +62,9 @@ def _is_llm_busy() -> bool:
 
 
 def _target_folder_links(roadmap_id: int | None = None) -> list[dict[str, Any]]:
-    links = [l for l in code_rag.list_folder_links() if l.get("enabled", True)]
+    links = [lnk for lnk in code_rag.list_folder_links() if lnk.get("enabled", True)]
     if roadmap_id is not None:
-        return [l for l in links if int(l["roadmap_id"]) == int(roadmap_id)]
+        return [lnk for lnk in links if int(lnk["roadmap_id"]) == int(roadmap_id)]
     return links
 
 
@@ -110,12 +112,12 @@ def _parse_json(raw: Any, default: Any) -> Any:
 def _elapsed_minutes(started_at: str, ended_at: str | None = None) -> int:
     try:
         start_dt = datetime.fromisoformat(started_at)
-        end_dt = datetime.fromisoformat(ended_at) if ended_at else datetime.now(timezone.utc)
+        end_dt = datetime.fromisoformat(ended_at) if ended_at else datetime.now(UTC)
         if start_dt.tzinfo is None:
-            start_dt = start_dt.replace(tzinfo=timezone.utc)
+            start_dt = start_dt.replace(tzinfo=UTC)
         if end_dt.tzinfo is None:
-            end_dt = end_dt.replace(tzinfo=timezone.utc)
-        return max(0, int(round((end_dt - start_dt).total_seconds() / 60.0)))
+            end_dt = end_dt.replace(tzinfo=UTC)
+        return max(0, round((end_dt - start_dt).total_seconds() / 60.0))
     except Exception:
         return 0
 
@@ -139,10 +141,8 @@ def _unschedule_watcher() -> None:
     try:
         a = _app()
         if hasattr(a, "reminder_scheduler") and a.reminder_scheduler is not None:
-            try:
+            with contextlib.suppress(Exception):
                 a.reminder_scheduler.remove_job(LEARNING_MODE_JOB_ID)
-            except Exception:
-                pass
     except Exception:
         pass
 
@@ -370,7 +370,7 @@ def _process_session_updates(
         embed = None
 
     if force or catch_up_missing:
-        target_rm_ids = [int(l["roadmap_id"]) for l in links]
+        target_rm_ids = [int(lnk["roadmap_id"]) for lnk in links]
         # If session is scoped to a roadmap without a linked folder, still include it for completed-topic notes
         if not target_rm_ids and session.get("roadmap_id") is not None:
             target_rm_ids = [int(session["roadmap_id"])]
@@ -437,7 +437,7 @@ def _process_session_updates(
         )
 
     return {
-        "changed_files": [rel for m in changed_by_rm.values() for rel in m.keys()],
+        "changed_files": [rel for m in changed_by_rm.values() for rel in m],
         "touched_files": touched_files,
         "new_notes": new_notes_this_pass,
         "generated_notes": generated_notes,

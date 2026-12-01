@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from typing import Any
 
@@ -80,7 +80,7 @@ def _clean_lookup_ref(reference: str) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def log_activity(
@@ -379,7 +379,7 @@ def _available_candidates(connection, roadmap_id: int | None, limit: int):
         "LIMIT ?",
         (*params, limit),
     ).fetchall()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     results = []
     for row in rows:
         try:

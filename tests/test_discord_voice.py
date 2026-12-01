@@ -164,7 +164,8 @@ def test_voice_auto_leave_when_channel_empty():
 def test_davey_02_welcome_and_execute_transition_hooks():
     """Verify _SpideyVoiceWebSocket calls prepare_transition + execute_transition for davey 0.2.x."""
     import struct
-    from services.discord_voice import _SpideyVoiceWebSocket, _SpideyVoiceConnectionState
+
+    from services.discord_voice import _SpideyVoiceWebSocket
 
     async def _run():
         dave_mock = MagicMock()

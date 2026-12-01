@@ -16,6 +16,7 @@ topics using a Suggest & Confirm workflow:
 from __future__ import annotations
 
 import ast
+import contextlib
 import hashlib
 import json
 import logging
@@ -24,9 +25,10 @@ import re
 import sqlite3
 import subprocess
 import sys
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import numpy
 
@@ -76,7 +78,7 @@ ANALYZER_VERSION = 2
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 # ---------------------------------------------------------------------------
@@ -648,7 +650,7 @@ def analyze_source_file(
     content_hash = hashlib.sha256(raw_bytes).hexdigest()
     text = raw_bytes.decode("utf-8", errors="replace")
     stat = path.stat()
-    modified_at = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat()
+    modified_at = datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat()
 
     has_compiled = any(
         path.with_suffix(c_ext).exists()
@@ -749,8 +751,7 @@ def _chunk_source_text(text: str, rel_path: str, concepts: list[str]) -> list[di
 
     chunks: list[dict[str, Any]] = []
     step = max(1, CHUNK_LINES - CHUNK_OVERLAP)
-    idx = 0
-    for start in range(0, len(lines), step):
+    for idx, start in enumerate(range(0, len(lines), step)):
         end = min(len(lines), start + CHUNK_LINES)
         chunk_body = "\n".join(lines[start:end])
         chunks.append(
@@ -762,7 +763,6 @@ def _chunk_source_text(text: str, rel_path: str, concepts: list[str]) -> list[di
                 "concepts": concept_str,
             }
         )
-        idx += 1
         if end >= len(lines):
             break
     return chunks
@@ -825,18 +825,16 @@ def _topic_match_score(topic: dict[str, Any], file_info: dict[str, Any]) -> tupl
         is_fname_concept = concept_id in filename_concepts
 
         # Suppress ambient boilerplate signals when the file clearly practices a different specific topic
-        if concept_id == "basics_compilation" and not is_fname_concept:
-            if filename_concepts or len(code_concepts) > 1:
-                continue
+        if concept_id == "basics_compilation" and not is_fname_concept and (filename_concepts or len(code_concepts) > 1):
+            continue
         if concept_id == "variables_data_types" and not is_fname_concept and filename_concepts:
             continue
         if concept_id == "operators_type_casting" and not is_fname_concept and filename_concepts:
             continue
         if concept_id == "input_output" and not is_fname_concept and filename_concepts:
             continue
-        if concept_id == "control_flow" and not is_fname_concept and filename_concepts:
-            if "control_flow" not in filename_concepts:
-                continue
+        if concept_id == "control_flow" and not is_fname_concept and filename_concepts and "control_flow" not in filename_concepts:
+            continue
 
         code_verified = True
         if is_fname_concept:
@@ -1062,10 +1060,8 @@ def unlink_folder_from_roadmap(roadmap_id: int) -> bool:
 
 
 def _clear_roadmap_code_index(conn: sqlite3.Connection, roadmap_id: int) -> None:
-    try:
+    with contextlib.suppress(sqlite3.OperationalError):
         conn.execute("DELETE FROM learning_code_chunks_fts WHERE roadmap_id = ?", (roadmap_id,))
-    except sqlite3.OperationalError:
-        pass
     conn.execute("DELETE FROM learning_code_chunks WHERE roadmap_id = ?", (roadmap_id,))
     conn.execute("DELETE FROM learning_code_files WHERE roadmap_id = ?", (roadmap_id,))
     conn.execute("DELETE FROM topic_code_evidence WHERE roadmap_id = ?", (roadmap_id,))
@@ -1142,14 +1138,12 @@ def _upsert_file_chunks(
             ),
         )
         chunk_id = int(cur.lastrowid)
-        try:
+        with contextlib.suppress(sqlite3.OperationalError):
             conn.execute(
                 "INSERT INTO learning_code_chunks_fts (chunk_id, roadmap_id, rel_path, concepts, content) "
                 "VALUES (?, ?, ?, ?, ?)",
                 (chunk_id, roadmap_id, rel_path, chunk["concepts"], chunk["content"]),
             )
-        except sqlite3.OperationalError:
-            pass
     return len(chunks)
 
 
@@ -1233,7 +1227,7 @@ def sync_roadmap_folder(
             ) if ext in {".cpp", ".cc", ".cxx", ".c", ".java"} else False
 
             stat = fpath.stat()
-            mod_iso = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat()
+            mod_iso = datetime.fromtimestamp(stat.st_mtime, tz=UTC).isoformat()
             if force_reanalyze:
                 unchanged = False
             else:
@@ -1702,7 +1696,9 @@ def _fuzzy_token_overlap(query_tokens: set[str], target_tokens: set[str]) -> flo
         return 0.0
     try:
         from rapidfuzz.distance import DamerauLevenshtein
-        sim_fn = lambda a, b: DamerauLevenshtein.normalized_similarity(a, b) * 100.0
+
+        def sim_fn(a: str, b: str) -> float:
+            return DamerauLevenshtein.normalized_similarity(a, b) * 100.0
     except Exception:
         try:
             from rapidfuzz import fuzz as _rf_fuzz

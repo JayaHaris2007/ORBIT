@@ -5,9 +5,10 @@ Defines the dependencies injected from app.py to avoid circular imports.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
-from typing import Any, Callable
+from typing import Any
 
 
 @dataclass

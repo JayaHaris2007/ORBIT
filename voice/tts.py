@@ -61,7 +61,8 @@ class WindowsSapiEngine:
                 output_path = output_file.name
             import base64
 
-            encode = lambda value: base64.b64encode(value.encode("utf-8")).decode("ascii")
+            def encode(value: str) -> str:
+                return base64.b64encode(value.encode("utf-8")).decode("ascii")
             script = (
                 "Add-Type -AssemblyName System.Speech; "
                 "$e=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
@@ -167,8 +168,7 @@ class TTSService:
                 try:
                     self.last_backend = "phonon"
                     self.last_error = None
-                    for chunk in self.phonon.stream_pcm(text, cancel=cancel):
-                        yield chunk
+                    yield from self.phonon.stream_pcm(text, cancel=cancel)
                     return
                 except Exception as exc:
                     self.error = str(exc)

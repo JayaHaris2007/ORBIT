@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any
 
 import rapidfuzz.fuzz
 
@@ -98,9 +99,10 @@ def resolve_entity(
     raw_str = str(query).strip().lstrip("#")
     for item in candidates:
         item_id = item.get("id")
-        if item_id is not None:
-            if str(item_id) == raw_str or (raw_str.isdigit() and item_id == int(raw_str)):
-                return item, None
+        if item_id is not None and (
+            str(item_id) == raw_str or (raw_str.isdigit() and item_id == int(raw_str))
+        ):
+            return item, None
 
     # 2. String query check against title / name / text / content
     query_str = str(query).strip().lower()
@@ -146,7 +148,7 @@ def resolve_entity(
 
     # Check ambiguity: second candidate >= 70 and gap < 10
     if len(scored) > 1:
-        second_score, second_item = scored[1]
+        second_score, _second_item = scored[1]
         if second_score >= 70.0 and (top_score - second_score) < 10.0:
             cands = []
             for s, itm in scored[:3]:
@@ -781,8 +783,9 @@ def _clean_roadmap_title(raw_topic: str) -> str:
 
 def _exec_create_learning_Topic_or_match(name: str, summaries: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Find best matching existing roadmap by roadmap name or existing topics inside it."""
-    from learning import schema
     from rapidfuzz import fuzz
+
+    from learning import schema
 
     topic_lower = name.lower()
     best_match = None
@@ -1574,7 +1577,8 @@ def _exec_delete_routine_step(args: dict[str, Any], ctx: ToolContext) -> dict[st
 
 def _exec_start_learning_mode(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Turn ON Learning Mode so ORBIT tracks code edits and generates Obsidian study notes."""
-    from learning import learning_mode, schema as l_schema
+    from learning import learning_mode
+    from learning import schema as l_schema
 
     if not l_schema.is_initialized():
         return {"status": "error", "message": "Learning module is not initialized."}
@@ -1596,7 +1600,8 @@ def _exec_start_learning_mode(args: dict[str, Any], ctx: ToolContext) -> dict[st
 
 def _exec_stop_learning_mode(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Turn OFF Learning Mode, analyze session code edits, generate Obsidian notes, and return recap."""
-    from learning import learning_mode, schema as l_schema
+    from learning import learning_mode
+    from learning import schema as l_schema
 
     if not l_schema.is_initialized():
         return {"status": "error", "message": "Learning module is not initialized."}
@@ -1614,7 +1619,9 @@ def _exec_stop_learning_mode(args: dict[str, Any], ctx: ToolContext) -> dict[str
 
 def _exec_sync_obsidian_notes(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Check for code updates and generate/refresh Obsidian study notes."""
-    from learning import learning_mode, obsidian, progress as l_progress, schema as l_schema
+    from learning import learning_mode, obsidian
+    from learning import progress as l_progress
+    from learning import schema as l_schema
 
     if not l_schema.is_initialized():
         return {"status": "error", "message": "Learning module is not initialized."}
@@ -1643,7 +1650,9 @@ def _exec_sync_obsidian_notes(args: dict[str, Any], ctx: ToolContext) -> dict[st
 
 def _exec_search_obsidian_notes(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Search the user's Obsidian vault notes by topic, heading, tag, or keyword."""
-    from learning import obsidian, progress as l_progress, schema as l_schema
+    from learning import obsidian
+    from learning import progress as l_progress
+    from learning import schema as l_schema
 
     if not l_schema.is_initialized():
         return {"status": "error", "message": "Learning module is not initialized."}
@@ -1674,7 +1683,8 @@ def _exec_search_obsidian_notes(args: dict[str, Any], ctx: ToolContext) -> dict[
 
 def _exec_add_obsidian_note(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """Append a personal note safely into the My Notes section of an Obsidian topic note."""
-    from learning import obsidian, schema as l_schema
+    from learning import obsidian
+    from learning import schema as l_schema
 
     if not l_schema.is_initialized():
         return {"status": "error", "message": "Learning module is not initialized."}

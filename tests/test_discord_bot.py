@@ -1,8 +1,8 @@
 """Tests for Discord bot text commands and reminder delivery."""
 
 import asyncio
+from datetime import UTC
 from unittest.mock import AsyncMock, MagicMock, patch
-import pytest
 
 
 def test_reminder_delivery_target_storage_in_memory_store(tmp_path):
@@ -30,6 +30,7 @@ def test_reminder_delivery_target_storage_in_memory_store(tmp_path):
 def test_server_channel_reminder_delivery_routes_to_channel():
     async def _test():
         import discord
+
         import discord_bot
 
         mock_channel = AsyncMock(spec=discord.TextChannel)
@@ -155,6 +156,7 @@ def test_respond_to_prompt_sends_text_reply():
     """Verify that a prompt reply delivers text reply directly without voice."""
     async def _test():
         import discord
+
         import discord_bot
 
         mock_author = MagicMock(spec=discord.Member)
@@ -190,6 +192,7 @@ def test_proactive_recommendation_routes_to_server_channel_and_speaks_in_voice_c
     """Proactive check-ins (target=None) route to the server channel and speak aloud if in a voice call."""
     async def _test():
         import discord
+
         import discord_bot
 
         mock_channel = AsyncMock(spec=discord.TextChannel)
@@ -259,7 +262,8 @@ def test_proactive_recommendation_routes_to_server_channel_and_speaks_in_voice_c
 
 def test_discord_context_auto_resets_every_3_days_and_preserves_data(temp_db, monkeypatch):
     """Discord chat messages auto-clear once >= 3 days old while keeping memories, tasks & session link."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
+
     import discord_bot
 
     monkeypatch.setenv("AI_DISCORD_CONTEXT_RESET_DAYS", "3")
@@ -272,7 +276,7 @@ def test_discord_context_auto_resets_every_3_days_and_preserves_data(temp_db, mo
     temp_db.add_message(cid, "assistant", "Recent reply")
 
     # 2 days old -> should NOT clear yet
-    two_days_ago = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+    two_days_ago = (datetime.now(UTC) - timedelta(days=2)).isoformat()
     with temp_db.connect() as conn:
         conn.execute("UPDATE messages SET created_at = ? WHERE conversation_id = ?", (two_days_ago, cid))
 
@@ -280,7 +284,7 @@ def test_discord_context_auto_resets_every_3_days_and_preserves_data(temp_db, mo
     assert len(temp_db.get_messages(cid)) == 2
 
     # 3.1 days old -> MUST clear Discord chat context automatically
-    over_three_days = (datetime.now(timezone.utc) - timedelta(days=3, hours=2)).isoformat()
+    over_three_days = (datetime.now(UTC) - timedelta(days=3, hours=2)).isoformat()
     with temp_db.connect() as conn:
         conn.execute(
             "UPDATE messages SET created_at = ? WHERE conversation_id = ? AND role = 'user'",

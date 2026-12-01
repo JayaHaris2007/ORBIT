@@ -8,15 +8,14 @@ import os
 import re
 import sqlite3
 import threading
-
-LOGGER = logging.getLogger("spidey.memory")
 import uuid
-from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from contextlib import contextmanager, suppress
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from zoneinfo import ZoneInfo
 
+LOGGER = logging.getLogger("spidey.memory")
 
 MAX_CONTEXT_TOKENS = 1800
 MAX_MEMORY_TEXT = 500
@@ -39,7 +38,7 @@ LOCAL_TIMEZONE = _resolve_local_timezone()
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class MemoryStore:
@@ -65,10 +64,8 @@ class MemoryStore:
                 conn = None
 
         if conn is not None:
-            try:
+            with suppress(Exception):
                 conn.close()
-            except Exception:
-                pass
 
         connection = sqlite3.connect(
             self.database_path,
@@ -101,10 +98,8 @@ class MemoryStore:
             self._open_connections[:] = still_active
         self._local.__dict__.clear()
         for conn in to_close:
-            try:
+            with suppress(Exception):
                 conn.close()
-            except Exception:
-                pass
 
     @contextmanager
     def connect(self):
@@ -406,10 +401,10 @@ class MemoryStore:
         try:
             oldest_dt = datetime.fromisoformat(str(row["oldest_at"]).replace("Z", "+00:00"))
             if oldest_dt.tzinfo is None:
-                oldest_dt = oldest_dt.replace(tzinfo=timezone.utc)
+                oldest_dt = oldest_dt.replace(tzinfo=UTC)
         except Exception:
             return 0
-        age = datetime.now(timezone.utc) - oldest_dt
+        age = datetime.now(UTC) - oldest_dt
         if age >= timedelta(days=max_age_days):
             return self.clear_chat_messages(chat_id)
         return 0
@@ -568,7 +563,7 @@ class MemoryStore:
                 due_value,
                 int(completed) if completed is not None else existing["completed"],
                 (
-                    datetime.now(timezone.utc).isoformat()
+                    datetime.now(UTC).isoformat()
                     if completed is True
                     else None
                     if completed is False
@@ -885,7 +880,7 @@ class MemoryStore:
     ) -> bool:
         """Return True if a task-coach notification was sent recently."""
         cutoff = (
-            datetime.now(timezone.utc) - timedelta(minutes=minutes)
+            datetime.now(UTC) - timedelta(minutes=minutes)
         ).isoformat()
         with self.connect() as connection:
             row = connection.execute(
@@ -899,7 +894,7 @@ class MemoryStore:
         self, chat_id: str, now: datetime | None = None, days: int = 6
     ) -> bool:
         """Return True if a weekly learning nudge landed in the last ``days``."""
-        now = now or datetime.now(timezone.utc)
+        now = now or datetime.now(UTC)
         cutoff = (now - timedelta(days=days)).isoformat()
         with self.connect() as connection:
             row = connection.execute(
@@ -1010,7 +1005,11 @@ class MemoryStore:
                 if not isinstance(values, list) or len(values) != q_len:
                     continue
                 denominator = query_norm * (sum(value * value for value in values) ** 0.5)
-                score = sum(a * b for a, b in zip(query_embedding, values)) / denominator if denominator else 0.0
+                score = (
+                    sum(a * b for a, b in zip(query_embedding, values, strict=True)) / denominator
+                    if denominator
+                    else 0.0
+                )
                 if score >= 0.35:
                     item = dict(row)
                     item["score"] = float(score)
@@ -1070,7 +1069,9 @@ class MemoryStore:
 
         try:
             from rapidfuzz.distance import DamerauLevenshtein
-            _mem_sim = lambda a, b: DamerauLevenshtein.normalized_similarity(a, b) * 100.0
+
+            def _mem_sim(a: str, b: str) -> float:
+                return DamerauLevenshtein.normalized_similarity(a, b) * 100.0
         except Exception:
             try:
                 from rapidfuzz import fuzz as _rf_fuzz
@@ -1232,7 +1233,7 @@ class MemoryStore:
     # ------------------------------------------------------------------
 
     _WEEKDAY_CANON = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-    _WEEKDAY_LABELS = {
+    _WEEKDAY_LABELS: ClassVar[dict[str, str]] = {
         "mon": "Mon",
         "tue": "Tue",
         "wed": "Wed",
@@ -1241,7 +1242,7 @@ class MemoryStore:
         "sat": "Sat",
         "sun": "Sun",
     }
-    _WEEKDAY_ALIASES = {
+    _WEEKDAY_ALIASES: ClassVar[dict[str, str]] = {
         "m": "mon", "mon": "mon", "monday": "mon", "mondays": "mon",
         "tu": "tue", "tue": "tue", "tues": "tue", "tuesday": "tue", "tuesdays": "tue",
         "w": "wed", "wed": "wed", "weds": "wed", "wednesday": "wed", "wednesdays": "wed",
@@ -1284,9 +1285,8 @@ class MemoryStore:
         if ampm == "am":
             if hour == 12:
                 hour = 0
-        elif ampm == "pm":
-            if hour < 12:
-                hour += 12
+        elif ampm == "pm" and hour < 12:
+            hour += 12
         if not (0 <= hour <= 23 and 0 <= minute <= 59):
             raise ValueError(f"Time '{raw}' is out of range.")
         return f"{hour:02d}:{minute:02d}"

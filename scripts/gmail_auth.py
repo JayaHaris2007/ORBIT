@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from services import gmail_reader  # noqa: E402
+from services import gmail_reader
 
 
 def main() -> int:

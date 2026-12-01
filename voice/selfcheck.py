@@ -13,9 +13,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import soundfile as sf
-from voice import config
-from runtime.loaders import load_phonon_eager
+import soundfile as sf  # noqa: E402
+
+from runtime.loaders import load_phonon_eager  # noqa: E402
+from voice import config  # noqa: E402
 
 
 def run_selfcheck() -> dict[str, Any]:
@@ -27,7 +28,6 @@ def run_selfcheck() -> dict[str, Any]:
     test_sentence = "Hello! S.P.I.D.E.Y. voice system is online and ready."
     print(f"Target text: {test_sentence!r}")
     print(f"Configured backend: {config.TTS_BACKEND}, voice: {config.PHONON_VOICE}")
-    t0 = time.perf_counter()
     engine, load_time = load_phonon_eager()
 
     if not engine.available:

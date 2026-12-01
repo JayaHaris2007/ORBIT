@@ -21,9 +21,9 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from difflib import SequenceMatcher
-from typing import Callable
 
 import numpy
 
@@ -88,7 +88,7 @@ LlmMatcher = Callable[[str, list[sqlite3.Row]], str | None]
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _task_title(connection: sqlite3.Connection, task_id: int) -> str | None:
@@ -154,11 +154,7 @@ def _token_hits(name_token: str, title_token: str) -> bool:
         return True
     # Substring containment only for near-equal lengths, so "java" does not
     # match "javascript" but "tree" still matches "trees".
-    if abs(len(name_token) - len(title_token)) <= RULE_CONTAINMENT_LENGTH_GAP and (
-        name_token in title_token or title_token in name_token
-    ):
-        return True
-    return False
+    return bool(abs(len(name_token) - len(title_token)) <= RULE_CONTAINMENT_LENGTH_GAP and (name_token in title_token or title_token in name_token))
 
 
 def _token_matches(title_tokens: list[str], name: str) -> bool:

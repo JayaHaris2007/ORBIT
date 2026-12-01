@@ -1,7 +1,7 @@
 """Phase 9 tests: weekly learning nudges — message building and delivery."""
 
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -24,7 +24,7 @@ def learning_db(tmp_path, monkeypatch):
 
 def _set_status(db_file, name, status, *, days_ago=0):
     updated = (
-        datetime.now(timezone.utc) - timedelta(days=days_ago)
+        datetime.now(UTC) - timedelta(days=days_ago)
     ).isoformat()
     with sqlite3.connect(db_file) as connection:
         connection.execute(
@@ -96,7 +96,8 @@ def test_deliver_sends_one_nudge_per_local_chat(learning_db, temp_db):
 
 def test_deliver_does_not_repeat_within_the_week(learning_db, temp_db):
     chat_id = temp_db.create_chat(title="local conversation")["id"]
-    recent = lambda chat, now: _has_recent(temp_db, chat, now)
+    def recent(chat, now):
+        return _has_recent(temp_db, chat, now)
     assert nudges.deliver_weekly_nudge(
         [chat_id], temp_db.add_notification, recently_sent=recent
     ) == 1

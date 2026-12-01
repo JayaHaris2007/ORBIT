@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import contextlib
 import io
 import logging
 import math
@@ -23,8 +24,9 @@ import re
 import struct
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 import discord
 import numpy as np
@@ -617,7 +619,7 @@ class GuildVoiceSession:
             return True
         return False
 
-    async def wait_for_voice_ready(self, timeout: float = 2.0) -> None:
+    async def wait_for_voice_ready(self, timeout: float = 2.0) -> None:  # noqa: ASYNC109
         """Wait briefly for DAVE E2EE epoch transition to settle before initial playback."""
         deadline = time.monotonic() + timeout
         conn = getattr(self.voice_client, "_connection", None)
@@ -652,10 +654,8 @@ class GuildVoiceSession:
                 LOGGER.warning("Discord voice playback error: %s", error)
             self.is_speaking_output = False
             self.ignore_audio_until = time.monotonic() + VOICE_ECHO_COOLDOWN_S
-            try:
+            with contextlib.suppress(Exception):
                 self.loop.call_soon_threadsafe(done_event.set)
-            except Exception:
-                pass
 
         try:
             conn = getattr(self.voice_client, "_connection", None)
@@ -723,6 +723,7 @@ class GuildVoiceSession:
                 # Save last unrecognized clip to voice/tmp for easy debugging
                 try:
                     import wave
+
                     from voice import config as voice_config
                     dbg_path = voice_config.TMP_DIR / "last_discord_utterance.wav"
                     with wave.open(str(dbg_path), "wb") as wf:
@@ -768,23 +769,17 @@ class GuildVoiceSession:
         self._closed = True
         if self._watchdog_task is not None and not self._watchdog_task.done():
             self._watchdog_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._watchdog_task
-            except asyncio.CancelledError:
-                pass
-        try:
+        with contextlib.suppress(Exception):
             self.stop_playback()
-        except Exception:
-            pass
         try:
             if hasattr(self.voice_client, "is_listening") and self.voice_client.is_listening():
                 self.voice_client.stop_listening()
         except Exception:
             pass
-        try:
+        with contextlib.suppress(Exception):
             self.sink.cleanup()
-        except Exception:
-            pass
         try:
             if self.voice_client and self.voice_client.is_connected():
                 await self.voice_client.disconnect(force=False)
@@ -812,13 +807,12 @@ class DiscordVoiceManager:
         self.track_chat = track_chat
         self.provider_name = provider_name
         self.sessions: dict[int, GuildVoiceSession] = {}
+        self._background_tasks: set[asyncio.Task[Any]] = set()
 
     def is_user_allowed(self, user_id: int, guild_id: int | None = None) -> bool:
         if self.allowed_user_ids and user_id not in self.allowed_user_ids:
             return False
-        if self.allowed_guild_ids and guild_id is not None and guild_id not in self.allowed_guild_ids:
-            return False
-        return True
+        return not (self.allowed_guild_ids and guild_id is not None and guild_id not in self.allowed_guild_ids)
 
     def get_session(self, guild_id: int) -> GuildVoiceSession | None:
         return self.sessions.get(guild_id)
@@ -852,10 +846,8 @@ class DiscordVoiceManager:
 
         # Clean up any stale guild.voice_client not tracked in self.sessions
         if guild.voice_client is not None:
-            try:
+            with contextlib.suppress(Exception):
                 await guild.voice_client.disconnect(force=True)
-            except Exception:
-                pass
 
         vc_cls = SpideyVoiceRecvClient or voice_recv.VoiceRecvClient
         vc = await voice_channel.connect(cls=vc_cls, self_deaf=False)
@@ -875,7 +867,10 @@ class DiscordVoiceManager:
             async def _greet_when_ready() -> None:
                 await session.wait_for_voice_ready(timeout=2.0)
                 await session.speak("Hey! I'm in the call and listening.")
-            loop.create_task(_greet_when_ready())
+
+            greet_task = loop.create_task(_greet_when_ready())
+            self._background_tasks.add(greet_task)
+            greet_task.add_done_callback(self._background_tasks.discard)
         return session
 
     async def leave(self, guild_id: int) -> bool:

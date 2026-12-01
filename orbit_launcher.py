@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
@@ -14,9 +15,10 @@ import time
 import urllib.error
 import urllib.request
 import webbrowser
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 BASE_DIR = Path(__file__).resolve().parent
 ENV_PATH = BASE_DIR / ".env"
@@ -140,11 +142,10 @@ def find_port_owner_pid(port: int) -> int | None:
             )
             for line in res.stdout.splitlines():
                 parts = line.split()
-                if len(parts) >= 5 and "LISTENING" in parts[3].upper():
-                    if parts[1].endswith(f":{port}"):
-                        pid_val = int(parts[4])
-                        if pid_val > 0:
-                            return pid_val
+                if len(parts) >= 5 and "LISTENING" in parts[3].upper() and parts[1].endswith(f":{port}"):
+                    pid_val = int(parts[4])
+                    if pid_val > 0:
+                        return pid_val
         except Exception:
             pass
     return None
@@ -469,10 +470,8 @@ def launch_gui() -> None:
 
     ico_path = BASE_DIR / "orbit.ico"
     if ico_path.is_file():
-        try:
+        with contextlib.suppress(Exception):
             root.iconbitmap(default=str(ico_path))
-        except Exception:
-            pass
 
     for candidate_png in (BASE_DIR / "logo.png", BASE_DIR / "frontend" / "public" / "logo.png", BASE_DIR / "dist" / "icon.png"):
         if candidate_png.is_file():
@@ -936,7 +935,7 @@ def launch_gui() -> None:
                         target = model_var.get().strip()
                         t_base = target[:-7] if target.endswith(":latest") else target
                         has_model = any(
-                            m == target or m == f"{t_base}:latest" or m == t_base
+                            m in (target, t_base) or m == f"{t_base}:latest"
                             for m in models
                         )
                         meta_txt = (
@@ -953,10 +952,8 @@ def launch_gui() -> None:
                         meta_txt = f"PID: {pid or 'external'} · Vite Ready" if st in ("running", "external") else f"PID: {pid or '—'}"
                     card_widgets[key]["meta"].configure(text=meta_txt)
 
-            try:
+            with contextlib.suppress(Exception):
                 root.after(0, _apply)
-            except Exception:
-                pass
 
         threading.Thread(target=_probe, daemon=True).start()
         root.after(2000, poll_health_loop)
@@ -966,12 +963,11 @@ def launch_gui() -> None:
             name for name, mp in supervisor.services.items()
             if mp.process is not None and mp.process.poll() is None
         ]
-        if running_managed:
-            if messagebox.askyesno(
-                "Stop Managed Services?",
-                f"Stop running ORBIT services ({', '.join(running_managed)}) before closing?",
-            ):
-                supervisor.stop_all()
+        if running_managed and messagebox.askyesno(
+            "Stop Managed Services?",
+            f"Stop running ORBIT services ({', '.join(running_managed)}) before closing?",
+        ):
+            supervisor.stop_all()
         root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", on_close)

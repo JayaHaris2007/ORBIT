@@ -17,9 +17,9 @@ from typing import Any
 from fastapi import HTTPException
 
 from agent.loop import (
-    AgentResult,
     _MODELS_WITHOUT_THINK,
     _MODELS_WITHOUT_TOOLS,
+    AgentResult,
     is_think_unsupported_error,
 )
 
@@ -51,9 +51,7 @@ def is_embedding_only_model(name: str, details: dict[str, Any] | None = None) ->
     if any(hint in low for hint in _EMBEDDING_FAMILY_HINTS):
         return True
     families = [str(f).lower() for f in ((details or {}).get("families") or [])]
-    if families and all("bert" in f or "nomic-bert" in f for f in families):
-        return True
-    return False
+    return bool(families and all("bert" in f or "nomic-bert" in f for f in families))
 
 
 def list_ollama_models() -> dict[str, Any]:

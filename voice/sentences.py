@@ -9,7 +9,7 @@ _SPLIT = re.compile(r"(?<=[.!?…])\s+|\n+")
 
 def split_sentences(text: str, min_chars: int = 25, max_chars: int = 220) -> list[str]:
     """Split text into sentence-sized chunks for low-latency sequential TTS synthesis.
-    
+
     Combines tiny fragments until min_chars is reached, then cleanly splits any
     sentence longer than max_chars on punctuation or whitespace boundaries.
     """

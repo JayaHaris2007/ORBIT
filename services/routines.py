@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from datetime import datetime
 from typing import Any
@@ -24,10 +25,8 @@ def job_id_for_step(step_id: int) -> str:
 
 def unschedule_routine_step(step_id: int) -> None:
     a = _app()
-    try:
+    with contextlib.suppress(Exception):
         a.reminder_scheduler.remove_job(job_id_for_step(step_id))
-    except Exception:
-        pass
 
 
 def unschedule_routine(routine: dict[str, Any] | None) -> None:
@@ -150,10 +149,8 @@ def fire_routine_step(step_id: int, now: datetime | None = None) -> dict[str, An
             target_chat = local_ids[0]
         a.memory_store.add_notification(target_chat, notif_key, content)
         delivered_to.append(target_chat)
-        try:
+        with contextlib.suppress(Exception):
             a._push_reminder_alert({"id": notif_key, "chat_id": target_chat, "text": content}, content)
-        except Exception:
-            pass
         return {"delivered": True, "channel": "frontend", "chats": delivered_to, "content": content}
 
     # Frontend is closed -> deliver to tracked Discord chats (or local fallback if no Discord chats exist)

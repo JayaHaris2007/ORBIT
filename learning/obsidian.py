@@ -29,9 +29,10 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import quote
 
 from . import code_rag, progress, schema
@@ -61,7 +62,7 @@ LLMGenerator = Callable[[str, str], str | None]
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _today_iso() -> str:
@@ -800,7 +801,7 @@ def _write_completed_topic_note_without_code(
     note_path.parent.mkdir(parents=True, exist_ok=True)
     rel_note_path = note_path.relative_to(vault_root.resolve()).as_posix()
 
-    source_hash = hashlib.sha256(f"completed-no-code:{roadmap['name']}:{note_title}".encode("utf-8")).hexdigest()
+    source_hash = hashlib.sha256(f"completed-no-code:{roadmap['name']}:{note_title}".encode()).hexdigest()
     existing_rec = _get_note_record(roadmap_id, rel_note_path)
     if (
         not force
@@ -962,9 +963,8 @@ def sync_roadmap_to_obsidian(
             assigned_rels.add(r["rel_path"])
         covered_topic_ids.add(t_id)
 
-        if only_rel_paths is not None:
-            if not any(r["rel_path"] in only_rel_paths for r in matched_rows):
-                continue
+        if only_rel_paths is not None and not any(r["rel_path"] in only_rel_paths for r in matched_rows):
+            continue
 
         res = _write_topic_note_from_files(
             roadmap,

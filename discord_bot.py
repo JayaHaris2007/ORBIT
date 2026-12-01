@@ -12,7 +12,6 @@ import logging
 import os
 import re
 import socket
-import time
 from typing import Any
 
 import discord
@@ -151,10 +150,7 @@ def _split_response(response: str) -> list[str]:
                     split_pos = sent_pos + 2
                 else:
                     space_pos = window.rfind(" ")
-                    if space_pos > max_len // 3:
-                        split_pos = space_pos + 1
-                    else:
-                        split_pos = max_len
+                    split_pos = space_pos + 1 if space_pos > max_len // 3 else max_len
 
         chunk = remaining[:split_pos].strip()
         if chunk:
@@ -198,6 +194,7 @@ class SpideyBot(commands.Bot):
         self.allowed_guild_ids = _parse_id_allowlist("AI_DISCORD_ALLOWED_GUILD_IDS")
         self.discord_chats: dict[str, str] = {}
         self.last_notification_id: dict[str, int] = {}
+        self._background_tasks: set[asyncio.Task[Any]] = set()
         self.voice_manager = DiscordVoiceManager(
             allowed_user_ids=self.allowed_user_ids,
             allowed_guild_ids=self.allowed_guild_ids,
@@ -228,11 +225,18 @@ class SpideyBot(commands.Bot):
             "scheduled" if ready else "not scheduled",
             _discord_context_reset_days(),
         )
-        asyncio.create_task(self.deliver_notifications())
+        self._spawn_background_task(self.deliver_notifications())
         LOGGER.info(
             "Discord command registry initialized; tracking %d chat(s).",
             len(self.discord_chats),
         )
+
+    def _spawn_background_task(self, coro: Any) -> asyncio.Task[Any]:
+        """Track fire-and-forget tasks so Python does not GC them before completion."""
+        task = asyncio.create_task(coro)
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+        return task
 
     def track_chat(self, chat_id: str, external_user_id: str) -> None:
         if chat_id in self.discord_chats:
@@ -342,7 +346,7 @@ class SpideyBot(commands.Bot):
     ) -> bool:
         """If S.P.I.D.E.Y. is in a voice call in the user's server, speak the notification aloud."""
         if preferred_guild_id is not None and self.voice_manager.get_session(preferred_guild_id) is not None:
-            asyncio.create_task(self.voice_manager.speak_in_guild(preferred_guild_id, content))
+            self._spawn_background_task(self.voice_manager.speak_in_guild(preferred_guild_id, content))
             return True
         for guild_id, session in list(self.voice_manager.sessions.items()):
             vc = session.voice_client
@@ -352,7 +356,7 @@ class SpideyBot(commands.Bot):
             if any(getattr(m, "id", None) == user_id for m in members) or (
                 not self.allowed_guild_ids or guild_id in self.allowed_guild_ids
             ):
-                asyncio.create_task(self.voice_manager.speak_in_guild(guild_id, content))
+                self._spawn_background_task(self.voice_manager.speak_in_guild(guild_id, content))
                 return True
         return False
 
@@ -483,7 +487,7 @@ class SpideyBot(commands.Bot):
                                         notification["id"],
                                         channel_id,
                                     )
-    
+
                         if not delivered:
                             try:
                                 await self.send_dm(int(external_user_id), content)
@@ -536,13 +540,7 @@ class SpideyBot(commands.Bot):
     def is_allowed(self, message: discord.Message) -> bool:
         if self.allowed_user_ids and message.author.id not in self.allowed_user_ids:
             return False
-        if (
-            self.allowed_guild_ids
-            and message.guild is not None
-            and message.guild.id not in self.allowed_guild_ids
-        ):
-            return False
-        return True
+        return not (self.allowed_guild_ids and message.guild is not None and message.guild.id not in self.allowed_guild_ids)
 
     async def respond_to_prompt(
         self, message: discord.Message, prompt: str
@@ -905,7 +903,7 @@ async def on_message(message: discord.Message) -> None:
         if _NATURAL_LEAVE_VOICE_RE.match(prompt):
             await _leave_guild_voice(message)
             return
-        reply_text = await bot.respond_to_prompt(message, prompt)
+        await bot.respond_to_prompt(message, prompt)
         return
     if not message.content.startswith(bot.command_prefix):
         if _NATURAL_JOIN_VOICE_RE.match(raw_content):
@@ -914,7 +912,7 @@ async def on_message(message: discord.Message) -> None:
         if _NATURAL_LEAVE_VOICE_RE.match(raw_content):
             await _leave_guild_voice(message)
             return
-        reply_text = await bot.respond_to_prompt(message, message.content)
+        await bot.respond_to_prompt(message, message.content)
         return
     await bot.process_commands(message)
 
@@ -999,7 +997,7 @@ def main() -> None:
         LOGGER.debug("Server health check bypassed: %s", err)
 
     from runtime.guard import acquire_model_process_lock
-    _model_guard = acquire_model_process_lock()  # noqa: F841
+    _model_guard = acquire_model_process_lock()
     guard = _acquire_single_instance()  # noqa: F841 - held for the process lifetime
     try:
         bot.run(token)

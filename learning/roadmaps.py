@@ -8,7 +8,7 @@ existing row, so user edits survive re-running the loader.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +19,7 @@ SEEDED_ROADMAPS_KEY = "seeded_roadmaps"
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def load_seeds(seeds_path: Path | None = None) -> dict[str, int]:

@@ -10,7 +10,7 @@ from typing import Any
 from . import config
 
 
-class VState(str, enum.Enum):
+class VState(enum.StrEnum):
     IDLE = "idle"
     LISTENING = "listening"
     TRANSCRIBING = "transcribing"

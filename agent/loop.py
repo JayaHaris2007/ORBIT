@@ -7,6 +7,7 @@ monitors token limits, guards against prompt injection, and produces an AgentRes
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
 import json
 import logging
@@ -130,10 +131,8 @@ async def close_http_sessions() -> None:
     _HTTP_SESSIONS.clear()
     for sess in sessions:
         if not sess.closed:
-            try:
+            with contextlib.suppress(Exception):
                 await sess.close()
-            except Exception:
-                pass
 
 
 def _resolve_user_name(memories: list[dict[str, Any]], deps: AgentDeps) -> str:
@@ -388,7 +387,7 @@ async def _ollama_chat_stream(
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]] | None = None,
     format_schema: dict[str, Any] | None = None,
-    timeout: float = 60.0,
+    timeout: float = 60.0,  # noqa: ASYNC109
     max_tokens: int = 384,
 ) -> AsyncGenerator[dict[str, Any], None]:
     """Yield parsed JSON chunks from Ollama's streaming chat completion response across any Ollama model."""

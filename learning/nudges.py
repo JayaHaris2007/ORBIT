@@ -14,7 +14,7 @@ Guards:
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from . import progress, schema
 
@@ -108,7 +108,7 @@ def deliver_weekly_nudge(
     message = build_weekly_nudge()
     if message is None:
         return 0
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     sent = 0
     with schema.connect():
         for chat_id in chat_ids:

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+
 
 def _app():
     import app
@@ -110,10 +112,8 @@ def _notify_new_code_suggestions(sync_results: list[dict]) -> None:
                 target_chat = chat_ids[0]
 
             a.memory_store.add_notification(target_chat, notif_key, msg)
-            try:
+            with contextlib.suppress(Exception):
                 a._push_reminder_alert({"id": notif_key, "chat_id": target_chat, "text": msg}, msg)
-            except Exception:
-                pass
         else:
             discord_chats = a.memory_store.list_external_chats("discord")
             for idx, d_chat in enumerate(discord_chats):

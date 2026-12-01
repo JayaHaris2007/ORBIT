@@ -1,8 +1,10 @@
 """Characterization tests for the research package: rate limiter, credential scrubbing, and normalization."""
 
 from unittest.mock import MagicMock
+
 import pytest
 from fastapi import HTTPException
+
 from research import config, rate_limit, search_engine
 
 

@@ -8,6 +8,7 @@ import re
 from datetime import datetime
 from typing import Any
 
+
 def _app():
     import app
 
@@ -570,9 +571,7 @@ def _has_negation_or_unmark(normalized: str) -> bool:
         # Allow positive commands like "complete the habits that are not completed" or "... as completed"
         if re.match(r"^(?:complete|finish|check\s+off|tick\s+off)\b", normalized, re.IGNORECASE):
             return False
-        if re.search(r"\bas\s+(?:completed|complete|done|finished)$", normalized, re.IGNORECASE):
-            return False
-        return True
+        return not re.search(r"\bas\s+(?:completed|complete|done|finished)$", normalized, re.IGNORECASE)
     return False
 
 

@@ -1,6 +1,7 @@
 """Characterization tests for chat endpoint, task creation/completion, and intent parser."""
 
 from unittest.mock import MagicMock
+
 from fastapi.testclient import TestClient
 
 import app

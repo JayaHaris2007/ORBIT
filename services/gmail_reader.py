@@ -155,7 +155,7 @@ def run_oauth_flow(open_browser: bool = True, timeout_seconds: int = 300) -> dic
     result: dict[str, str] = {}
 
     class _Handler(BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802 - http.server API
+        def do_GET(self):
             params = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(self.path).query))
             if "code" in params or "error" in params:
                 result.update(params)
@@ -170,7 +170,7 @@ def run_oauth_flow(open_browser: bool = True, timeout_seconds: int = 300) -> dic
                 self.end_headers()
                 self.wfile.write(
                     f"<html><body style='font-family:sans-serif;background:#0b0a09;color:#f2efe9;"
-                    f"padding:40px'><h2>{html.escape(msg)}</h2></body></html>".encode("utf-8")
+                    f"padding:40px'><h2>{html.escape(msg)}</h2></body></html>".encode()
                 )
             else:
                 self.send_response(404)

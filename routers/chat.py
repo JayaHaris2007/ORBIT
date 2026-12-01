@@ -6,11 +6,12 @@ import asyncio
 import json
 import logging
 import os
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+
 from services.turn_orchestrator import execute_turn, execute_turn_stream
 
 router = APIRouter(tags=["chat"])
@@ -18,9 +19,9 @@ router = APIRouter(tags=["chat"])
 
 class ChatPayload(BaseModel):
     message: str
-    session_id: Optional[str] = "default"
-    gemini_api_key: Optional[str] = None
-    gemini_model: Optional[str] = None
+    session_id: str | None = "default"
+    gemini_api_key: str | None = None
+    gemini_model: str | None = None
 
 
 def _app():
@@ -182,7 +183,7 @@ async def websocket_agent_endpoint(websocket: WebSocket):
         audio_buffer = bytearray()
         while True:
             packet = await websocket.receive()
-            if "bytes" in packet and packet["bytes"]:
+            if packet.get("bytes"):
                 pcm_bytes = packet["bytes"]
                 if len(pcm_bytes) > 2 * 1024 * 1024:
                     await websocket.send_json({"type": "error", "error": "Binary payload exceeds 2 MB limit"})
@@ -210,7 +211,7 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                             })
                             await _run_and_send_turn(transcript)
 
-            elif "text" in packet and packet["text"]:
+            elif packet.get("text"):
                 try:
                     payload = json.loads(packet["text"])
                 except json.JSONDecodeError:

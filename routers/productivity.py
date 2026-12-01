@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import threading
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, Body, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -15,18 +16,18 @@ router = APIRouter(tags=["productivity"])
 
 
 class ReminderCreatePayload(BaseModel):
-    title: Optional[str] = None
-    remind_at: Optional[str] = None
-    text: Optional[str] = None
-    run_at: Optional[str] = None
-    recurrence: Optional[str] = None
-    chat_id: Optional[str] = None
+    title: str | None = None
+    remind_at: str | None = None
+    text: str | None = None
+    run_at: str | None = None
+    recurrence: str | None = None
+    chat_id: str | None = None
 
 
 class ReminderUpdatePayload(BaseModel):
     completed: bool = True
-    remind_at: Optional[str] = None
-    run_at: Optional[str] = None
+    remind_at: str | None = None
+    run_at: str | None = None
 
 
 def _app():
@@ -304,7 +305,7 @@ async def api_create_reminder(payload: ReminderCreatePayload):
         )
         return {"reminder": reminder, "reminders": a._live_reminders()}
     except ValueError as err:
-        raise HTTPException(status_code=400, detail=str(err))
+        raise HTTPException(status_code=400, detail=str(err)) from err
 
 
 @router.patch("/api/reminders/{reminder_id}")
@@ -379,7 +380,7 @@ async def api_delete_reminder(reminder_id: str):
 def list_notifications(
     chat_id: str,
     after_id: int = Query(0),
-    x_orbit_client_id: Optional[str] = Header(default=None),
+    x_orbit_client_id: str | None = Header(default=None),
 ):
     a = _app()
     if not a.memory_store.chat_exists(chat_id):
@@ -393,7 +394,7 @@ def list_notifications(
 def compat_list_notifications(
     chat_id: str,
     after_id: int = Query(0),
-    x_orbit_client_id: Optional[str] = Header(default=None),
+    x_orbit_client_id: str | None = Header(default=None),
 ):
     return list_notifications(chat_id, after_id, x_orbit_client_id)
 
@@ -411,7 +412,7 @@ def get_frontend_presence():
 @router.post("/api/frontend/presence")
 def update_frontend_presence(
     payload: dict[str, Any] = Body(default=None),
-    x_orbit_client_id: Optional[str] = Header(default=None),
+    x_orbit_client_id: str | None = Header(default=None),
 ):
     """Record web frontend open/close heartbeats so proactive nudges route to frontend OR Discord."""
     a = _app()
@@ -454,7 +455,7 @@ def get_proactive_suggestions(chat_id: str = Query("default")):
 @router.post("/api/proactive/check-in")
 def trigger_proactive_checkin(
     payload: dict[str, Any] = Body(default=None),
-    x_orbit_client_id: Optional[str] = Header(default=None),
+    x_orbit_client_id: str | None = Header(default=None),
 ):
     """Trigger a regular or on-demand proactive check-in for tasks, habits, and learning."""
     a = _app()
@@ -491,10 +492,8 @@ def reset_all_database_data():
             for job in list(a.reminder_scheduler.get_jobs()):
                 job_id = str(getattr(job, "id", ""))
                 if job_id and job_id not in system_jobs and not job_id.startswith("weekly-learning-nudge"):
-                    try:
+                    with contextlib.suppress(Exception):
                         a.reminder_scheduler.remove_job(job_id)
-                    except Exception:
-                        pass
     except Exception:
         pass
 

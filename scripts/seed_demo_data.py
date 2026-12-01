@@ -20,8 +20,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from learning import code_rag, progress, schema as learning_schema  # noqa: E402
-from memory import LOCAL_TIMEZONE, MemoryStore  # noqa: E402
+from learning import code_rag, progress
+from learning import schema as learning_schema
+from memory import LOCAL_TIMEZONE, MemoryStore
 
 DEFAULT_DB_PATH = BASE_DIR / "assistant.db"
 BACKUP_DIR = BASE_DIR / "backups"

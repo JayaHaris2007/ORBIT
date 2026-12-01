@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from learning import code_rag as learning_code_rag, progress as learning_progress, schema as learning_schema
+from learning import code_rag as learning_code_rag
+from learning import progress as learning_progress
+from learning import schema as learning_schema
 
 
 def _app():
@@ -961,7 +963,8 @@ def _learning_command(
     if obs_sync_match:
         rm_ref = (obs_sync_match.group("roadmap") or obs_sync_match.group("roadmap2") or "").strip()
         try:
-            from learning import learning_mode as lm, obsidian as learning_obsidian
+            from learning import learning_mode as lm
+            from learning import obsidian as learning_obsidian
 
             # Only treat rm_ref as a specific roadmap if it's NOT a general catch-all phrase
             # like "concepts till I completed and DSA problems I solved" or "my code".
@@ -1095,8 +1098,8 @@ def _learning_command(
         if not links:
             return ("You don't have any pending suggested task-topic links right now.", "local-learning")
         lines = [
-            f"- Link #{l['id']}: Task **{l['task_title']}** → Topic **{l['topic_name']}** ({l['roadmap_name']})"
-            for l in links[:10]
+            f"- Link #{lnk['id']}: Task **{lnk['task_title']}** → Topic **{lnk['topic_name']}** ({lnk['roadmap_name']})"
+            for lnk in links[:10]
         ]
         return (
             "Suggested task-topic learning links:\n"
@@ -1114,8 +1117,8 @@ def _learning_command(
             return ("There are no pending suggested learning links right now.", "local-learning")
         target_str = (link_act.group("target") or "").strip()
         if link_act.group("all"):
-            for l in links:
-                learning_progress.update_task_link(l["id"], new_state)
+            for lnk in links:
+                learning_progress.update_task_link(lnk["id"], new_state)
             return (
                 f"{new_state.capitalize()} all {len(links)} suggested learning links.",
                 "local-learning",
@@ -1124,13 +1127,13 @@ def _learning_command(
         if target_str:
             if target_str.isdigit():
                 lid = int(target_str)
-                chosen = next((l for l in links if l["id"] == lid), chosen)
+                chosen = next((lnk for lnk in links if lnk["id"] == lid), chosen)
             else:
                 t_low = target_str.lower()
                 chosen = next(
                     (
-                        l for l in links
-                        if t_low in l["topic_name"].lower() or t_low in l["task_title"].lower()
+                        lnk for lnk in links
+                        if t_low in lnk["topic_name"].lower() or t_low in lnk["task_title"].lower()
                     ),
                     chosen,
                 )

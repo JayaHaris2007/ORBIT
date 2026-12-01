@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import math
@@ -11,9 +12,12 @@ import re
 import secrets
 import struct
 import time
-from typing import Any, Callable, Coroutine
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Response, WebSocket, WebSocketDisconnect
+
+from . import config, sentences, session, stt, text_clean, tts
 
 
 def _active_api_token() -> str:
@@ -65,8 +69,6 @@ def _accept_subprotocol(ws: WebSocket) -> str | None:
             return "orbit-v1"
     return None
 
-
-from . import config, text_clean, sentences, session, tts, stt
 
 log = logging.getLogger("spidey.voice.router")
 
@@ -283,10 +285,8 @@ async def websocket_voice_endpoint(websocket: WebSocket) -> None:
 
     async def send_state(st: session.VState) -> None:
         voice_sess.state = st
-        try:
+        with contextlib.suppress(Exception):
             await websocket.send_text(json.dumps({"type": "state", "value": st.value}))
-        except Exception:
-            pass
 
     def _should_speak() -> bool:
         return mode in ("live", "ptt") or _read_speak_setting()
@@ -444,12 +444,10 @@ async def websocket_voice_endpoint(websocket: WebSocket) -> None:
                     return
                 partial_accum += delta
                 raw_stream_buf += delta
-                try:
+                with contextlib.suppress(Exception):
                     await websocket.send_text(
                         json.dumps({"type": "reply_partial", "text": partial_accum})
                     )
-                except Exception:
-                    pass
                 if tts_worker is not None:
                     for ready_sent in _drain_ready_sentences(force_flush=False):
                         await sent_queue.put(ready_sent)

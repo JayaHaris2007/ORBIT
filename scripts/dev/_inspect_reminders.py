@@ -1,12 +1,12 @@
 """Inspect reminders stored in assistant.db."""
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT_DIR))
 
-from memory import MemoryStore  # noqa: E402
+from memory import MemoryStore
 
 DB_PATH = ROOT_DIR / "assistant.db"
 store = MemoryStore(DB_PATH)

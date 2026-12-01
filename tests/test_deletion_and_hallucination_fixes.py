@@ -4,9 +4,7 @@ tech-alias matching (C++ <-> C plus plus), cross-domain hints, and task due date
 
 from __future__ import annotations
 
-import asyncio
 import json
-from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -14,7 +12,7 @@ import pytest
 import app
 from agent.confirm import ConfirmationManager
 from agent.deps import AgentDeps
-from agent.loop import run_agent_loop, run_agent_loop_stream
+from agent.loop import run_agent_loop
 from agent.tools import ToolContext, resolve_entity, validate_and_execute_tool
 
 
@@ -117,7 +115,7 @@ def test_generic_delete_does_not_hijack_coding_questions(chat_id, temp_db):
 
 def test_agent_loop_short_circuits_needs_confirmation_without_hallucination(temp_db):
     """When a destructive tool returns needs_confirmation, the loop must NOT invoke a second LLM round."""
-    task = temp_db.create_task("learning oops in C++", priority="medium")
+    temp_db.create_task("learning oops in C++", priority="medium")
     confirm_mgr = ConfirmationManager()
 
     deps = MagicMock(spec=AgentDeps)

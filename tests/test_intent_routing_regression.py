@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 
 import app
-from learning import progress as learning_progress, schema as learning_schema
+from learning import progress as learning_progress
+from learning import schema as learning_schema
 
 
 @pytest.fixture

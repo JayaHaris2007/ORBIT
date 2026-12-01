@@ -1,5 +1,6 @@
 import re
 
+
 def parse_habit_completion(prompt: str) -> str | None:
     norm = re.sub(r"\s+", " ", prompt.strip())
 

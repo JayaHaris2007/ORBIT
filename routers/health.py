@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import re
 import urllib.error
 import urllib.request
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -76,11 +76,9 @@ async def select_ollama_model(payload: OllamaSelectPayload):
     if payload.persist:
         await asyncio.to_thread(_persist_env_model, resolved)
 
-    try:
+    # Allow selecting a tag before pulling it or while Ollama is offline
+    with contextlib.suppress(RuntimeError):
         await asyncio.to_thread(a._ollama_check)
-    except RuntimeError:
-        # Allow selecting a tag before pulling it or while Ollama is offline
-        pass
 
     updated = await asyncio.to_thread(a.list_ollama_models)
     updated["status"] = "ok"
@@ -125,10 +123,8 @@ async def pull_ollama_model(payload: OllamaPullPayload):
         os.environ["OLLAMA_MODEL"] = target
         a._ollama_ready = False
         await asyncio.to_thread(_persist_env_model, target)
-        try:
+        with contextlib.suppress(RuntimeError):
             await asyncio.to_thread(a._ollama_check)
-        except RuntimeError:
-            pass
 
     updated = await asyncio.to_thread(a.list_ollama_models)
     return {

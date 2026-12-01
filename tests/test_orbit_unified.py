@@ -127,7 +127,7 @@ def test_3_process_agent_turn_single_source_of_truth(monkeypatch, temp_db):
     assert len(msgs) >= 2
     assert msgs[0]["role"] == "user"
     assert "call John" in msgs[0]["content"]
-    assert msgs[1]["role"] == "assistant" 
+    assert msgs[1]["role"] == "assistant"
 
 
 def test_5_run_reminder_persists_and_broadcasts(monkeypatch, temp_db):

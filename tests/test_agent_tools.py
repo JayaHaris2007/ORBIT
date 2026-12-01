@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -31,10 +31,10 @@ def temp_store(tmp_path: Path):
 def tool_context(temp_store):
     deps = MagicMock(spec=AgentDeps)
     deps.memory_store = temp_store
-    deps.local_timezone = timezone.utc
+    deps.local_timezone = UTC
 
     with temp_store.connect() as conn:
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         conn.execute("INSERT OR IGNORE INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
                      ("test-chat", "Test Chat", now_iso, now_iso))
         conn.execute("INSERT OR IGNORE INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
@@ -50,7 +50,7 @@ def tool_context(temp_store):
 
     deps.create_reminder_unified = _create_rem
     deps.cancel_reminder_unified = lambda r_id: temp_store.cancel_reminder(r_id)
-    deps.parse_reminder_time = lambda s: datetime.now(timezone.utc) if "garbage" not in s.lower() else None
+    deps.parse_reminder_time = lambda s: datetime.now(UTC) if "garbage" not in s.lower() else None
     deps.live_reminders = lambda: [
         {"id": r["id"], "title": r["text"], "remind_at": r["run_at"], "recurrence": r.get("recurrence")}
         for r in temp_store.list_reminders()
@@ -297,13 +297,13 @@ def test_get_analytics_tool(tool_context):
 
 def test_batch_update_tasks_reschedule_and_complete(tool_context):
     t1 = tool_context.deps.memory_store.create_task("Overdue #1", due_at="2020-01-01T00:00:00Z")
-    t2 = tool_context.deps.memory_store.create_task("Normal Task")
-    
+    tool_context.deps.memory_store.create_task("Normal Task")
+
     # Batch complete overdue
     res = validate_and_execute_tool("batch_update_tasks", {"action": "complete", "filter": "overdue"}, tool_context)
     assert res["status"] == "ok"
     assert res["count"] >= 1
-    
+
     # Verify task 1 is now completed
     all_tasks = tool_context.deps.memory_store.list_tasks(include_completed=True)
     t1_found = next(t for t in all_tasks if t["id"] == t1["id"])
@@ -336,8 +336,8 @@ def test_complete_and_uncomplete_all_habits_tool(tool_context):
 
 
 def test_batch_reopen_tasks_tool(tool_context):
-    t1 = tool_context.deps.memory_store.create_task("Task A")
-    t2 = tool_context.deps.memory_store.create_task("Task B")
+    tool_context.deps.memory_store.create_task("Task A")
+    tool_context.deps.memory_store.create_task("Task B")
     validate_and_execute_tool("update_task", {"task": "all", "completed": True}, tool_context)
     assert all(t["completed"] == 1 for t in tool_context.deps.memory_store.list_tasks(include_completed=True))
 

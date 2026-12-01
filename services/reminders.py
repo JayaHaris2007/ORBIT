@@ -6,12 +6,13 @@ import asyncio
 import logging
 import re
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import dateparser
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+
 
 def _app():
     import app
@@ -217,7 +218,7 @@ DEFAULT_CHAT_ID = "default"
 
 def _ensure_chat_exists(chat_id: str) -> None:
     if not _app().memory_store.chat_exists(chat_id):
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         with _app().memory_store.connect() as conn:
             conn.execute(
                 "INSERT OR IGNORE INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
@@ -263,11 +264,11 @@ def _create_reminder_unified(
 
 
 def _cancel_reminder_unified(reminder_id: str) -> bool:
+    import contextlib
+
     ok = _app().memory_store.cancel_reminder(reminder_id)
-    try:
+    with contextlib.suppress(Exception):  # job already fired or never existed
         _app().reminder_scheduler.remove_job(reminder_id)
-    except Exception:  # job already fired or never existed
-        pass
     return ok
 
 

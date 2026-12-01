@@ -11,7 +11,7 @@ import json
 import sys
 import types
 import typing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
 
 if not hasattr(typing, "NotRequired"):
@@ -115,10 +115,10 @@ def _install_stubs_if_needed() -> None:
 
 _install_stubs_if_needed()
 
-import app  # noqa: E402
-from learning import progress as learning_progress  # noqa: E402
-from learning import roadmaps as learning_roadmaps  # noqa: E402
-from learning import schema as learning_schema  # noqa: E402
+import app
+from learning import progress as learning_progress
+from learning import roadmaps as learning_roadmaps
+from learning import schema as learning_schema
 
 store = app.memory_store
 try:
@@ -276,7 +276,7 @@ def handle_request(method: str, raw_url: str, body: dict | None) -> tuple[int, d
         parts = path.split("/")
         habit_id = int(parts[3])
         if len(parts) > 4 and parts[4] == "completions" and method in ("POST", "PUT"):
-            date_str = str(payload.get("date") or datetime.now(timezone.utc).date().isoformat())
+            date_str = str(payload.get("date") or datetime.now(UTC).date().isoformat())
             completed = bool(payload.get("completed", True))
             updated = store.set_habit_completion(habit_id, date_str, completed)
             return 200, {"habit": updated, "gamification": store.get_gamification()}

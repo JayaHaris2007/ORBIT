@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
 from pydantic import BaseModel
@@ -22,44 +22,44 @@ class RoutineStepCreate(BaseModel):
     title: str
     time_of_day: str = "09:00"
     schedule_type: str = ""
-    days_of_week: Optional[Any] = None
+    days_of_week: Any | None = None
     interval_days: int = 1
     notes: str = ""
-    start_date: Optional[str] = None
-    end_date: Optional[str] = None
-    duration_days: Optional[int] = None
+    start_date: str | None = None
+    end_date: str | None = None
+    duration_days: int | None = None
 
 
 class RoutineStepUpdate(BaseModel):
-    title: Optional[str] = None
-    notes: Optional[str] = None
-    time_of_day: Optional[str] = None
-    schedule_type: Optional[str] = None
-    days_of_week: Optional[Any] = None
-    interval_days: Optional[int] = None
-    end_date: Optional[str] = None
+    title: str | None = None
+    notes: str | None = None
+    time_of_day: str | None = None
+    schedule_type: str | None = None
+    days_of_week: Any | None = None
+    interval_days: int | None = None
+    end_date: str | None = None
     clear_end_date: bool = False
-    active: Optional[bool] = None
+    active: bool | None = None
 
 
 class RoutineCreate(BaseModel):
     name: str
     description: str = ""
     icon: str = "CalendarClock"
-    steps: Optional[list[dict[str, Any]]] = None
+    steps: list[dict[str, Any]] | None = None
 
 
 class RoutineUpdate(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
-    icon: Optional[str] = None
-    active: Optional[bool] = None
+    name: str | None = None
+    description: str | None = None
+    icon: str | None = None
+    active: bool | None = None
 
 
 @router.get("")
 def api_list_routines(
     include_inactive: bool = Query(False),
-    date: Optional[str] = Query(None),
+    date: str | None = Query(None),
 ):
     a = _app()
     routines = a.memory_store.list_routines(include_inactive=include_inactive, target_date=date)
@@ -68,7 +68,7 @@ def api_list_routines(
 
 
 @router.get("/today")
-def api_today_routine_steps(date: Optional[str] = Query(None)):
+def api_today_routine_steps(date: str | None = Query(None)):
     a = _app()
     steps = a.memory_store.list_today_routine_steps(target_date=date)
     return {

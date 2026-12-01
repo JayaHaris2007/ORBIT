@@ -1,6 +1,7 @@
 import os
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
 
 # Ensure semantic memory doesn't download sentence-transformer weights during unit tests
 os.environ["AI_ENABLE_SEMANTIC_MEMORY"] = "0"

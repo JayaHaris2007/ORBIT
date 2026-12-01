@@ -6,9 +6,9 @@ import asyncio
 import logging
 import time
 import uuid
-from typing import Any
 
 from fastapi import WebSocket
+
 
 def _app():
     import app
@@ -19,7 +19,7 @@ def _app():
 def run_existing_tts(text: str, output_path: str) -> None:
     """Synthesize speech into WAV audio file."""
     try:
-        from voice.tts import get_tts_engine, audio_to_wav_bytes
+        from voice.tts import audio_to_wav_bytes, get_tts_engine
         engine = get_tts_engine()
         engine.load()
         if engine.available:
@@ -33,7 +33,9 @@ def run_existing_tts(text: str, output_path: str) -> None:
         logging.getLogger("orbit007").warning("TTS warning: %s", err)
 
     try:
-        import wave, struct, math
+        import math
+        import struct
+        import wave
         sr = 16000
         duration = 0.4
         with wave.open(output_path, "wb") as wf:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import random
@@ -13,6 +14,7 @@ from datetime import datetime
 from typing import Any
 
 from apscheduler.triggers.interval import IntervalTrigger
+
 from voice.text_clean import summarize_for_speech
 
 _DELIVERY_LOCK = threading.Lock()
@@ -151,10 +153,8 @@ def get_proactive_snapshot() -> dict[str, Any]:
 
             # Keep linked learning folders fresh (incremental hash check is sub-5ms when unchanged)
             if not os.environ.get("PYTEST_CURRENT_TEST"):
-                try:
+                with contextlib.suppress(Exception):
                     code_rag.sync_all_linked_folders(embed=None)
-                except Exception:
-                    pass
             learning_topics = a.learning_progress.next_topics(limit=5)
             learning_overview = a.learning_progress.overall_progress()
             for link in code_rag.list_folder_links():

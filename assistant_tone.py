@@ -9,11 +9,10 @@ invents an action or a time.
 from __future__ import annotations
 
 import random
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Sequence
 
 from memory import LOCAL_TIMEZONE
-
 
 _last_pick: dict[tuple[str, ...], str] = {}
 

@@ -274,7 +274,7 @@ def summarize_for_speech(text: str, max_items: int = 4, max_prose_chars: int = 2
                     elif low.startswith("habit"):
                         # Summarize missed/pending habit if mentioned in lines
                         missed = next(
-                            (l for l in lines if re.search(r"\b(not done|missed|pending|uncompleted)\b", l, re.I)),
+                            (line for line in lines if re.search(r"\b(not done|missed|pending|uncompleted)\b", line, re.I)),
                             None,
                         )
                         if missed:
@@ -302,10 +302,7 @@ def summarize_for_speech(text: str, max_items: int = 4, max_prose_chars: int = 2
         if sec_match:
             seen_list_or_section = True
             label = sec_match.group("label").strip().lower()
-            if any(word in label for word in _PAST_SECTION_LABELS):
-                current_section = "past"
-            else:
-                current_section = "primary"
+            current_section = "past" if any(word in label for word in _PAST_SECTION_LABELS) else "primary"
             continue
 
         is_bullet = bool(_BULLETS.match(ln) or _ORDERED_LIST.match(ln))

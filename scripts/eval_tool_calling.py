@@ -17,22 +17,21 @@ Writes a comprehensive evaluation report to AGENT_EVAL_REPORT.md.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import os
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 # Add workspace root to sys.path
-try:
+with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(WORKSPACE_ROOT))
 
@@ -55,7 +54,7 @@ def create_isolated_environment() -> tuple[MemoryStore, AgentDeps, ConfirmationM
     store.initialize()
 
     # Seed baseline conversation
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     with store.connect() as conn:
         conn.execute(
             "INSERT OR IGNORE INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
@@ -116,7 +115,7 @@ def create_isolated_environment() -> tuple[MemoryStore, AgentDeps, ConfirmationM
     try:
         tz = ZoneInfo(app.LOCAL_TIMEZONE)
     except Exception:
-        tz = timezone.utc
+        tz = UTC
 
     deps = AgentDeps(
         memory_store=store,
@@ -222,7 +221,7 @@ def run_evaluation(
     filter_case_id: str | None = None,
 ) -> dict[str, Any]:
     """Execute all evaluation cases and return complete statistics."""
-    with open(eval_cases_path, "r", encoding="utf-8") as f:
+    with open(eval_cases_path, encoding="utf-8") as f:
         cases: list[dict[str, Any]] = json.load(f)
 
     if filter_category:
@@ -256,7 +255,7 @@ def run_evaluation(
         expected_tool = case.get("expected_tool")
         arg_checks = case.get("arg_checks", {})
 
-        store, deps, confirm_mgr, db_path = create_isolated_environment()
+        _store, deps, confirm_mgr, db_path = create_isolated_environment()
 
         t0 = time.perf_counter()
         turn_error = None
@@ -448,7 +447,7 @@ def generate_markdown_report(eval_data: dict[str, Any], output_path: Path) -> No
     lines = [
         "# S.P.I.D.E.Y Agent Tool Calling Evaluation Report",
         "",
-        f"**Date:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}  ",
+        f"**Date:** {datetime.now(UTC).strftime('%Y-%m-%d %H:%M:%S UTC')}  ",
         f"**Model:** `{os.environ.get('OLLAMA_MODEL', 'qwen3.5:4b')}`  ",
         "**Backend:** Ollama native tool calling (`/api/chat`)  ",
         f"**Total Cases:** {s['total_cases']}  ",

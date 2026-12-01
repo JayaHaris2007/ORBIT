@@ -13,9 +13,10 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from contextlib import contextmanager
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from pathlib import Path
-from typing import Any, Iterator, Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool
 
@@ -170,10 +171,8 @@ def close_connections() -> None:
         _open_connections[:] = still_active
     _local.__dict__.clear()
     for conn in to_close:
-        try:
+        with suppress(Exception):
             conn.close()
-        except Exception:
-            pass
 
 
 def is_initialized() -> bool:
@@ -356,7 +355,7 @@ def init(database_path: Path) -> None:
             """
         )
         # Optional FTS5 virtual table for fast BM25 code RAG retrieval
-        try:
+        with suppress(sqlite3.OperationalError):
             connection.execute(
                 """
                 CREATE VIRTUAL TABLE IF NOT EXISTS learning_code_chunks_fts USING fts5(
@@ -369,8 +368,6 @@ def init(database_path: Path) -> None:
                 );
                 """
             )
-        except sqlite3.OperationalError:
-            pass
 
 
 def database_path() -> Path:
@@ -392,10 +389,8 @@ def _get_thread_connection() -> sqlite3.Connection:
             conn = None
 
     if conn is not None:
-        try:
+        with suppress(Exception):
             conn.close()
-        except Exception:
-            pass
 
     connection = sqlite3.connect(
         db_path,
