@@ -25,6 +25,17 @@ from . import obsidian, progress, schema
 LOGGER = logging.getLogger("orbit.learning.sources")
 
 ALLOWED_EXTENSIONS = {".pdf", ".pptx", ".docx", ".md", ".txt"}
+IGNORED_STUDY_DIRS = {
+    ".git",
+    ".obsidian",
+    ".trash",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+}
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB per file
 CHUNK_CHAR_LIMIT = 1100
 MAX_PROMPT_SOURCE_CHARS = 9500
@@ -573,13 +584,238 @@ def delete_source_doc(doc_id: int) -> bool:
         if row is None:
             return False
         stored = row["stored_path"]
+        rel_path = dict(row).get("rel_path", "")
         conn.execute("DELETE FROM learning_source_docs WHERE id = ?", (doc_id,))
         with contextlib.suppress(sqlite3.OperationalError):
             conn.execute("DELETE FROM learning_source_chunks_fts WHERE doc_id = ?", (doc_id,))
-    if stored:
+    # Only delete managed uploaded copies — NEVER delete user's original files inside a linked folder!
+    if stored and not rel_path:
         with contextlib.suppress(OSError):
             Path(stored).unlink(missing_ok=True)
     return True
+
+
+def discover_study_files(root_folder: Path) -> list[Path]:
+    """Recursively discover PPTX, PDF, DOCX, MD, and TXT files in a linked study folder."""
+    import os
+
+    discovered: list[Path] = []
+    if not root_folder.exists() or not root_folder.is_dir():
+        return discovered
+    for dirpath, dirnames, filenames in os.walk(root_folder):
+        dirnames[:] = [d for d in dirnames if d not in IGNORED_STUDY_DIRS and not d.startswith(".")]
+        for fname in sorted(filenames):
+            if fname.startswith(("~$", ".")):
+                continue  # Skip PowerPoint/Word lock files and hidden files
+            fpath = Path(dirpath) / fname
+            if fpath.suffix.lower() not in ALLOWED_EXTENSIONS:
+                continue
+            try:
+                if 0 < fpath.stat().st_size <= MAX_UPLOAD_BYTES:
+                    discovered.append(fpath)
+            except OSError:
+                continue
+    return discovered
+
+
+def _clear_folder_study_docs(conn: sqlite3.Connection, roadmap_id: int) -> None:
+    """Remove DB index entries for files synced from a linked folder (never deletes files on disk)."""
+    rows = conn.execute(
+        "SELECT id FROM learning_source_docs WHERE roadmap_id = ? AND rel_path != ''",
+        (roadmap_id,),
+    ).fetchall()
+    for r in rows:
+        doc_id = int(r["id"])
+        conn.execute("DELETE FROM learning_source_docs WHERE id = ?", (doc_id,))
+        with contextlib.suppress(sqlite3.OperationalError):
+            conn.execute("DELETE FROM learning_source_chunks_fts WHERE doc_id = ?", (doc_id,))
+
+
+def sync_study_folder(roadmap_id: int) -> dict[str, Any]:
+    """Scan a theory roadmap's linked local folder for PPTX/PDF/DOCX/MD/TXT files via fast mtime+size delta."""
+    from . import code_rag
+
+    roadmap = progress.get_roadmap(roadmap_id)
+    if roadmap is None:
+        raise ValueError("Roadmap not found.")
+    link = code_rag.get_folder_link(roadmap_id)
+    if link is None:
+        raise ValueError(f"No folder is linked to roadmap '{roadmap['name']}'.")
+
+    root = Path(str(link["folder_path"])).expanduser()
+    if not root.exists() or not root.is_dir():
+        raise ValueError(f"Linked folder does not exist: {link['folder_path']}")
+
+    discovered = discover_study_files(root)
+    rel_to_path: dict[str, Path] = {}
+    for fpath in discovered:
+        with contextlib.suppress(ValueError):
+            rel = fpath.relative_to(root).as_posix()
+            rel_to_path[rel] = fpath
+
+    with schema.connect() as conn:
+        existing_rows = conn.execute(
+            "SELECT id, rel_path, file_size, mtime, content_hash "
+            "FROM learning_source_docs WHERE roadmap_id = ? AND rel_path != ''",
+            (roadmap_id,),
+        ).fetchall()
+    existing_by_rel = {str(r["rel_path"]): dict(r) for r in existing_rows}
+
+    indexed_count = 0
+    skipped_count = 0
+    errors: list[dict[str, str]] = []
+    now = _now()
+
+    for rel, fpath in rel_to_path.items():
+        try:
+            st = fpath.stat()
+        except OSError:
+            continue
+        prev = existing_by_rel.get(rel)
+        if (
+            prev is not None
+            and int(prev.get("file_size") or 0) == st.st_size
+            and abs(float(prev.get("mtime") or 0.0) - st.st_mtime) < 0.01
+        ):
+            skipped_count += 1
+            continue
+
+        try:
+            data = fpath.read_bytes()
+            file_type, sections = extract_document_sections(fpath.name, data)
+        except (OSError, ValueError, RuntimeError) as exc:
+            errors.append({"file": rel, "error": str(exc)})
+            continue
+
+        full_text = "\n\n".join(f"[{s['label']}]\n{s['text']}" for s in sections)
+        content_hash = hashlib.sha256(data).hexdigest()
+        chunks = _build_chunks(sections)
+        matched = match_doc_to_roadmap_topics(roadmap_id, fpath.name, full_text)
+        unit = "slides" if file_type == "pptx" else ("pages" if file_type == "pdf" else "sections")
+        first_preview = sections[0]["text"].splitlines()[0][:140] if sections else ""
+        summary = f"{len(sections)} {unit} — {first_preview}".strip(" —")
+
+        with schema.connect() as conn:
+            # Match by rel_path or duplicate content_hash in same roadmap
+            row_hit = conn.execute(
+                "SELECT id FROM learning_source_docs WHERE roadmap_id = ? AND (rel_path = ? OR content_hash = ?)",
+                (roadmap_id, rel, content_hash),
+            ).fetchone()
+            if row_hit is not None:
+                doc_id = int(row_hit["id"])
+                conn.execute(
+                    """
+                    UPDATE learning_source_docs
+                    SET filename = ?, rel_path = ?, file_type = ?, stored_path = ?, content_hash = ?,
+                        file_size = ?, mtime = ?, section_count = ?, char_count = ?,
+                        matched_topics_json = ?, summary = ?, uploaded_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        fpath.name,
+                        rel,
+                        file_type,
+                        str(fpath.resolve()),
+                        content_hash,
+                        st.st_size,
+                        st.st_mtime,
+                        len(sections),
+                        len(full_text),
+                        json.dumps(matched),
+                        summary,
+                        now,
+                        doc_id,
+                    ),
+                )
+                conn.execute("DELETE FROM learning_source_chunks WHERE doc_id = ?", (doc_id,))
+                with contextlib.suppress(sqlite3.OperationalError):
+                    conn.execute("DELETE FROM learning_source_chunks_fts WHERE doc_id = ?", (doc_id,))
+            else:
+                cur = conn.execute(
+                    """
+                    INSERT INTO learning_source_docs (
+                        roadmap_id, topic_id, filename, rel_path, file_type, stored_path, content_hash,
+                        file_size, mtime, section_count, char_count, matched_topics_json, summary, uploaded_at
+                    ) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        roadmap_id,
+                        fpath.name,
+                        rel,
+                        file_type,
+                        str(fpath.resolve()),
+                        content_hash,
+                        st.st_size,
+                        st.st_mtime,
+                        len(sections),
+                        len(full_text),
+                        json.dumps(matched),
+                        summary,
+                        now,
+                    ),
+                )
+                doc_id = int(cur.lastrowid)
+
+            for idx, ch in enumerate(chunks):
+                c_cur = conn.execute(
+                    """
+                    INSERT INTO learning_source_chunks (doc_id, roadmap_id, chunk_index, section_label, content)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (doc_id, roadmap_id, idx, ch["label"], ch["content"]),
+                )
+                chunk_id = int(c_cur.lastrowid)
+                with contextlib.suppress(sqlite3.OperationalError):
+                    conn.execute(
+                        """
+                        INSERT INTO learning_source_chunks_fts
+                        (chunk_id, doc_id, roadmap_id, filename, section_label, content)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        (chunk_id, doc_id, roadmap_id, fpath.name, ch["label"], ch["content"]),
+                    )
+        indexed_count += 1
+
+    # Clean up rows for files deleted from the linked folder
+    removed_count = 0
+    stale_rels = [rel for rel in existing_by_rel if rel not in rel_to_path]
+    if stale_rels:
+        with schema.connect() as conn:
+            for rel in stale_rels:
+                stale_id = int(existing_by_rel[rel]["id"])
+                conn.execute("DELETE FROM learning_source_docs WHERE id = ?", (stale_id,))
+                with contextlib.suppress(sqlite3.OperationalError):
+                    conn.execute("DELETE FROM learning_source_chunks_fts WHERE doc_id = ?", (stale_id,))
+                removed_count += 1
+
+    all_sources = list_source_docs(roadmap_id)
+    sync_summary = {
+        "mode": "theory",
+        "total_files": len(all_sources),
+        "indexed_count": indexed_count,
+        "skipped_count": skipped_count,
+        "removed_count": removed_count,
+        "errors": errors[:5],
+    }
+    with schema.connect() as conn:
+        conn.execute(
+            "UPDATE learning_folders SET last_synced_at = ?, last_sync_summary = ?, updated_at = ? WHERE roadmap_id = ?",
+            (now, json.dumps(sync_summary), now, roadmap_id),
+        )
+
+    friendly = (
+        f"Synced **{len(all_sources)} study file{'s' if len(all_sources) != 1 else ''}** "
+        f"({indexed_count} updated, {skipped_count} unchanged) from `{root.name}`."
+    )
+    return {
+        "roadmap_id": roadmap_id,
+        "roadmap_name": roadmap["name"],
+        "folder_path": str(root.resolve()),
+        **sync_summary,
+        "sources": all_sources,
+        "notes": list_study_notes(roadmap_id),
+        "friendly_summary": friendly,
+    }
 
 
 def list_study_notes(roadmap_id: int | None = None) -> list[dict[str, Any]]:

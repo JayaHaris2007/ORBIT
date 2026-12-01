@@ -6,6 +6,7 @@ const MOCK_ENABLED = import.meta.env.VITE_LEARNING_MOCK === 'true';
 
 const normalizeRoadmap = (roadmap) => ({
     ...roadmap,
+    studyMode: roadmap.study_mode ?? 'practical',
     topicCount: roadmap.topic_count ?? 0,
     completedCount: roadmap.completed_count ?? 0,
     inProgressCount: roadmap.in_progress_count ?? 0,

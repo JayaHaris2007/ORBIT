@@ -1303,9 +1303,10 @@ def link_folder_to_roadmap(
     abs_folder = str(resolved.resolve())
 
     with schema.connect() as conn:
-        rm = conn.execute("SELECT id, name FROM roadmaps WHERE id = ?", (roadmap_id,)).fetchone()
+        rm = conn.execute("SELECT id, name, study_mode FROM roadmaps WHERE id = ?", (roadmap_id,)).fetchone()
         if rm is None:
             raise ValueError("Roadmap not found.")
+        study_mode = dict(rm).get("study_mode", "practical")
         now = _now()
         existing = conn.execute(
             "SELECT id, folder_path FROM learning_folders WHERE roadmap_id = ?",
@@ -1320,6 +1321,9 @@ def link_folder_to_roadmap(
             )
             if path_changed:
                 _clear_roadmap_code_index(conn, roadmap_id)
+                from . import sources
+
+                sources._clear_folder_study_docs(conn, roadmap_id)
         else:
             conn.execute(
                 "INSERT INTO learning_folders (roadmap_id, folder_path, enabled, created_at, updated_at) "
@@ -1330,14 +1334,22 @@ def link_folder_to_roadmap(
     link = get_folder_link(roadmap_id)
     sync_result = None
     if sync_now and enabled:
-        sync_result = sync_roadmap_folder(roadmap_id, embed=embed)
+        if study_mode == "theory":
+            from . import sources
+
+            sync_result = sources.sync_study_folder(roadmap_id)
+        else:
+            sync_result = sync_roadmap_folder(roadmap_id, embed=embed)
         link = get_folder_link(roadmap_id)
     return {"folder": link, "sync": sync_result}
 
 
 def unlink_folder_from_roadmap(roadmap_id: int) -> bool:
+    from . import sources
+
     with schema.connect() as conn:
         _clear_roadmap_code_index(conn, roadmap_id)
+        sources._clear_folder_study_docs(conn, roadmap_id)
         cur = conn.execute("DELETE FROM learning_folders WHERE roadmap_id = ?", (roadmap_id,))
     return cur.rowcount > 0
 

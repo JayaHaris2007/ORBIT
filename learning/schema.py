@@ -21,6 +21,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, StrictBool
 
 ROADMAP_CATEGORIES = ("academic", "technical", "personal")
+STUDY_MODES = ("practical", "theory")
 TOPIC_STATUSES = ("not_started", "learning", "completed", "on_hold")
 LINK_STATES = ("suggested", "confirmed", "rejected")
 LINK_SOURCES = ("rule", "embedding", "llm", "manual")
@@ -29,6 +30,7 @@ CODE_FILE_STATES = ("empty", "wip", "practiced")
 CODE_SUGGESTION_STATES = ("pending", "confirmed", "dismissed")
 
 Category = Literal["academic", "technical", "personal"]
+StudyMode = Literal["practical", "theory"]
 TopicStatus = Literal["not_started", "learning", "completed", "on_hold"]
 LinkState = Literal["suggested", "confirmed", "rejected"]
 CodeSuggestionState = Literal["pending", "confirmed", "dismissed"]
@@ -37,6 +39,7 @@ CodeSuggestionState = Literal["pending", "confirmed", "dismissed"]
 class RoadmapIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     category: Category = "technical"
+    study_mode: StudyMode = "practical"
     description: str = Field(default="", max_length=2000)
     topics: list[str] | str | None = None
     auto_subtopics: bool = False
@@ -45,6 +48,7 @@ class RoadmapIn(BaseModel):
 class LearningPathImportIn(BaseModel):
     name: str | None = Field(default=None, max_length=120)
     category: Category = "technical"
+    study_mode: StudyMode = "practical"
     description: str = Field(default="", max_length=2000)
     raw_text: str | None = None
     topics: list[str] | None = None
@@ -61,6 +65,7 @@ class BulkTopicsIn(BaseModel):
 class RoadmapPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     category: Category | None = None
+    study_mode: StudyMode | None = None
     description: str | None = Field(default=None, max_length=2000)
 
 
@@ -212,6 +217,8 @@ def init(database_path: Path) -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
                 category TEXT NOT NULL CHECK(category IN ('academic', 'technical', 'personal')),
+                study_mode TEXT NOT NULL DEFAULT 'practical'
+                    CHECK(study_mode IN ('practical', 'theory')),
                 description TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             );
@@ -377,10 +384,12 @@ def init(database_path: Path) -> None:
                 topic_id INTEGER REFERENCES topics(id)
                     ON DELETE SET NULL,
                 filename TEXT NOT NULL,
+                rel_path TEXT NOT NULL DEFAULT '',
                 file_type TEXT NOT NULL DEFAULT 'txt',
                 stored_path TEXT NOT NULL DEFAULT '',
                 content_hash TEXT NOT NULL DEFAULT '',
                 file_size INTEGER NOT NULL DEFAULT 0,
+                mtime REAL NOT NULL DEFAULT 0,
                 section_count INTEGER NOT NULL DEFAULT 0,
                 char_count INTEGER NOT NULL DEFAULT 0,
                 matched_topics_json TEXT NOT NULL DEFAULT '[]',
@@ -423,9 +432,17 @@ def init(database_path: Path) -> None:
                 ON learning_study_notes(roadmap_id, updated_at DESC);
             """
         )
-        # Idempotent column migration for existing databases predating module grouping
+        # Idempotent column migrations for existing databases
         with suppress(sqlite3.OperationalError):
             connection.execute("ALTER TABLE topics ADD COLUMN module TEXT NOT NULL DEFAULT ''")
+        with suppress(sqlite3.OperationalError):
+            connection.execute("ALTER TABLE roadmaps ADD COLUMN study_mode TEXT NOT NULL DEFAULT 'practical'")
+        with suppress(sqlite3.OperationalError):
+            connection.execute(
+                "ALTER TABLE learning_source_docs ADD COLUMN rel_path TEXT NOT NULL DEFAULT ''"
+            )
+        with suppress(sqlite3.OperationalError):
+            connection.execute("ALTER TABLE learning_source_docs ADD COLUMN mtime REAL NOT NULL DEFAULT 0")
         # Optional FTS5 virtual table for fast BM25 code RAG retrieval
         with suppress(sqlite3.OperationalError):
             connection.execute(

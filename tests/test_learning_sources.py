@@ -296,3 +296,73 @@ def test_http_upload_generate_search_and_agent_tools(temp_db):
     assert tool_notes["status"] == "ok"
     assert tool_notes["generated_count"] == 1
     assert any(a.get("type") == "refresh" and "learning" in a.get("sections", []) for a in ctx.ui_actions)
+
+
+def test_theory_study_folder_link_delta_sync_and_learning_mode(temp_db, tmp_path):
+    """Linking a folder to a Theory roadmap scans PPTX/PDF/DOCX inside it just like Code Folder."""
+    rm = _seed_cyber_roadmap(temp_db)
+    client = TestClient(app.app)
+
+    # 1. Switch roadmap to Theory mode via PATCH
+    patch_resp = client.patch(f"/api/learning/roadmaps/{rm['id']}", json={"study_mode": "theory"})
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["study_mode"] == "theory"
+
+    # 2. Drop slides, docx, and an Office lock file into a local study folder
+    study_dir = tmp_path / "Cybersecurity_Slides"
+    unit2_dir = study_dir / "Unit 2"
+    unit2_dir.mkdir(parents=True)
+    (unit2_dir / "SQLi_Lecture.pptx").write_bytes(
+        _make_sample_pptx(
+            [("SQL Injection", ["Use parameterized queries and prepared statements."], "Exam focus")]
+        )
+    )
+    (study_dir / "ZeroTrust.docx").write_bytes(
+        _make_sample_docx([("Heading1", "Zero Trust Security"), ("Normal", "Never trust, always verify.")])
+    )
+    # PowerPoint lock file must be ignored
+    (study_dir / "~$SQLi_Lecture.pptx").write_bytes(b"lockfile")
+
+    # 3. Link folder (reuses exact same /folder endpoint as Coding roadmaps)
+    link_resp = client.put(
+        f"/api/learning/roadmaps/{rm['id']}/folder",
+        json={"folder_path": str(study_dir), "enabled": True},
+    )
+    assert link_resp.status_code == 200, link_resp.text
+    sync_data = link_resp.json()["sync"]
+    assert sync_data["mode"] == "theory"
+    assert sync_data["total_files"] == 2
+    assert sync_data["indexed_count"] == 2
+    assert sync_data["skipped_count"] == 0
+
+    # 4. Second sync with no changes skips both files cleanly via mtime + size delta
+    sync2_resp = client.post(f"/api/learning/roadmaps/{rm['id']}/sync")
+    assert sync2_resp.status_code == 200
+    assert sync2_resp.json()["indexed_count"] == 0
+    assert sync2_resp.json()["skipped_count"] == 2
+
+    # 5. Drop a new PDF into the folder and sync -> picks up the new file automatically
+    (study_dir / "DDoS_Overview.pdf").write_bytes(
+        _make_sample_pdf("DDoS Attacks flood servers with distributed traffic.")
+    )
+    sync3_resp = client.post(f"/api/learning/roadmaps/{rm['id']}/sync")
+    assert sync3_resp.status_code == 200
+    assert sync3_resp.json()["total_files"] == 3
+    assert sync3_resp.json()["indexed_count"] == 1
+    assert sync3_resp.json()["skipped_count"] == 2
+
+    # 6. Delete a file from folder -> removed from DB index on next sync (and original files never deleted on unlink)
+    (study_dir / "DDoS_Overview.pdf").unlink()
+    sync4_resp = client.post(f"/api/learning/roadmaps/{rm['id']}/sync")
+    assert sync4_resp.status_code == 200
+    assert sync4_resp.json()["total_files"] == 2
+    assert sync4_resp.json()["removed_count"] == 1
+
+    # 7. Learning Mode watches theory folders too and generates study notes
+    from learning import learning_mode
+
+    learning_mode.start_learning_mode(roadmap_id=rm["id"])
+    lm_sync = learning_mode.sync_learning_mode_now(force=True, use_ai=False)
+    assert len(lm_sync.get("generated_notes") or []) >= 1
+    assert len(sources.list_study_notes(rm["id"])) >= 1
+    learning_mode.stop_learning_mode(generate_notes=False)

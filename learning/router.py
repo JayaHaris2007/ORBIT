@@ -65,8 +65,8 @@ def create_roadmap(payload: schema.RoadmapIn = Body(...)) -> dict[str, Any]:
         if existing is not None:
             raise HTTPException(400, "A roadmap with that name already exists.")
         cursor = connection.execute(
-            "INSERT INTO roadmaps (name, category, description, created_at) VALUES (?, ?, ?, ?)",
-            (payload.name, payload.category, payload.description, _now()),
+            "INSERT INTO roadmaps (name, category, study_mode, description, created_at) VALUES (?, ?, ?, ?, ?)",
+            (payload.name, payload.category, payload.study_mode, payload.description, _now()),
         )
         roadmap_id = int(cursor.lastrowid)
         row = connection.execute("SELECT * FROM roadmaps WHERE id = ?", (roadmap_id,)).fetchone()
@@ -79,6 +79,7 @@ def create_roadmap(payload: schema.RoadmapIn = Body(...)) -> dict[str, Any]:
             raw_text=raw_text,
             topics=topic_list,
             category=payload.category,
+            study_mode=payload.study_mode,
             description=payload.description,
             auto_generate_if_empty=bool(payload.auto_subtopics),
         )
@@ -99,12 +100,16 @@ def import_roadmap(payload: schema.LearningPathImportIn = Body(...)) -> dict[str
                 priority=payload.priority,
                 use_llm=True,
             )
+            if payload.study_mode != "practical":
+                progress.update_roadmap(int(res["roadmap"]["id"]), study_mode=payload.study_mode)
+                res["roadmap"]["study_mode"] = payload.study_mode
         else:
             res = progress.import_learning_path(
                 name=payload.name,
                 raw_text=payload.raw_text,
                 topics=payload.topics,
                 category=payload.category,
+                study_mode=payload.study_mode,
                 description=payload.description,
                 priority=payload.priority,
                 auto_generate_if_empty=payload.auto_subtopics,
@@ -153,7 +158,7 @@ def update_roadmap(roadmap_id: int, payload: schema.RoadmapPatch = Body(...)) ->
                     raise HTTPException(400, "A roadmap with that name already exists.")
             fields = []
             values: list[Any] = []
-            for field in ("name", "category", "description"):
+            for field in ("name", "category", "study_mode", "description"):
                 if field in updates:
                     fields.append(f"{field} = ?")
                     values.append(updates[field])
@@ -164,7 +169,15 @@ def update_roadmap(roadmap_id: int, payload: schema.RoadmapPatch = Body(...)) ->
             )
     except sqlite3.IntegrityError:  # pragma: no cover - defensive
         raise HTTPException(400, "A roadmap with that name already exists.") from None
-    return _get_roadmap(roadmap_id)
+    updated = _get_roadmap(roadmap_id)
+    # If switched to theory/practical on a roadmap that already has a linked folder, sync it automatically
+    if "study_mode" in updates and code_rag.get_folder_link(roadmap_id) is not None:
+        with contextlib.suppress(Exception):
+            if updates["study_mode"] == "theory":
+                sources.sync_study_folder(roadmap_id)
+            else:
+                code_rag.sync_roadmap_folder(roadmap_id, embed=_shared_embedder())
+    return updated
 
 
 @router.delete("/roadmaps/{roadmap_id}")
@@ -442,8 +455,10 @@ def unlink_roadmap_folder(roadmap_id: int) -> dict[str, Any]:
 
 @router.post("/roadmaps/{roadmap_id}/sync")
 def sync_roadmap_folder(roadmap_id: int) -> dict[str, Any]:
-    _get_roadmap(roadmap_id)
+    roadmap = _get_roadmap(roadmap_id)
     try:
+        if (roadmap.get("study_mode") or "practical") == "theory":
+            return sources.sync_study_folder(roadmap_id)
         return code_rag.sync_roadmap_folder(roadmap_id, embed=_shared_embedder())
     except ValueError as err:
         raise HTTPException(400, str(err)) from err
@@ -662,8 +677,10 @@ def sync_learning_mode_endpoint(
 
 @router.get("/roadmaps/{roadmap_id}/sources")
 def list_roadmap_sources(roadmap_id: int) -> dict[str, Any]:
-    _get_roadmap(roadmap_id)
+    roadmap = _get_roadmap(roadmap_id)
     return {
+        "study_mode": roadmap.get("study_mode") or "practical",
+        "folder": code_rag.get_folder_link(roadmap_id),
         "sources": sources.list_source_docs(roadmap_id),
         "notes": sources.list_study_notes(roadmap_id),
         "allowed_extensions": sorted(sources.ALLOWED_EXTENSIONS),
