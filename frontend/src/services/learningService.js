@@ -589,4 +589,100 @@ export const learningService = {
         });
         return res.results ?? [];
     },
+
+    // Obsidian Vault Integration
+    getObsidianStatus: async (roadmapId = null) => {
+        if (MOCK_ENABLED) return { configured: false, notes: [] };
+        const qs = roadmapId != null ? `?roadmap_id=${roadmapId}` : '';
+        return apiRequest(`/api/learning/obsidian${qs}`);
+    },
+
+    setObsidianVault: async (vaultPath, subfolder = 'Learning', autoIdleGenerate = true) => {
+        if (MOCK_ENABLED) return { configured: true, vault_path: vaultPath, subfolder, notes: [] };
+        return apiRequest('/api/learning/obsidian', {
+            method: 'PUT',
+            body: JSON.stringify({
+                vault_path: vaultPath,
+                subfolder,
+                auto_idle_generate: autoIdleGenerate,
+                organize_now: true,
+            }),
+        });
+    },
+
+    patchObsidianPrefs: async (patch) => {
+        if (MOCK_ENABLED) return { configured: true, ...patch };
+        return apiRequest('/api/learning/obsidian', {
+            method: 'PATCH',
+            body: JSON.stringify(patch),
+        });
+    },
+
+    unlinkObsidianVault: async () => {
+        if (MOCK_ENABLED) return { configured: false };
+        return apiRequest('/api/learning/obsidian', { method: 'DELETE' });
+    },
+
+    syncObsidian: async ({ roadmapId = null, topicId = null, force = false, useAi = true } = {}) => {
+        if (MOCK_ENABLED) return { total_written: 0, results: [] };
+        const body = { force, use_ai: useAi };
+        if (roadmapId != null) body.roadmap_id = roadmapId;
+        if (topicId != null) body.topic_id = topicId;
+        return apiRequest('/api/learning/obsidian/sync', {
+            method: 'POST',
+            body: JSON.stringify(body),
+        });
+    },
+
+    searchObsidianNotes: async (query, roadmapId = null, limit = 5) => {
+        if (MOCK_ENABLED) return [];
+        const body = { query, limit };
+        if (roadmapId != null) body.roadmap_id = roadmapId;
+        const res = await apiRequest('/api/learning/obsidian/search', {
+            method: 'POST',
+            body: JSON.stringify(body),
+        });
+        return res.results ?? [];
+    },
+
+    openInObsidian: async (relNotePath = null) => {
+        if (MOCK_ENABLED) return { status: 'opened' };
+        return apiRequest('/api/learning/obsidian/open', {
+            method: 'POST',
+            body: JSON.stringify(relNotePath ? { rel_note_path: relNotePath } : {}),
+        });
+    },
+
+    // Learning Mode (ON / OFF study session)
+    getLearningMode: async () => {
+        if (MOCK_ENABLED) return { active: false, touched_files: [], generated_notes: [], obsidian: { configured: false } };
+        return apiRequest('/api/learning/mode');
+    },
+
+    startLearningMode: async ({ roadmapId = null, roadmap = null } = {}) => {
+        if (MOCK_ENABLED) return { active: true, message: 'Learning Mode ON.' };
+        const body = {};
+        if (roadmapId != null) body.roadmap_id = roadmapId;
+        if (roadmap) body.roadmap = roadmap;
+        return apiRequest('/api/learning/mode/start', {
+            method: 'POST',
+            body: JSON.stringify(body),
+        });
+    },
+
+    stopLearningMode: async ({ generateNotes = true, useAi = true } = {}) => {
+        if (MOCK_ENABLED) return { active: false, message: 'Learning Mode OFF.' };
+        return apiRequest('/api/learning/mode/stop', {
+            method: 'POST',
+            body: JSON.stringify({ generate_notes: generateNotes, use_ai: useAi }),
+        });
+    },
+
+    syncLearningMode: async ({ force = false, useAi = true } = {}) => {
+        if (MOCK_ENABLED) return { active: true, message: 'Synced.' };
+        return apiRequest('/api/learning/mode/sync', {
+            method: 'POST',
+            body: JSON.stringify({ force, use_ai: useAi }),
+        });
+    },
 };

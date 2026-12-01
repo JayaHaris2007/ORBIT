@@ -7,6 +7,7 @@ import LiveButton from '../voice/LiveButton';
 const SHORT_LABELS = {
     tasks: 'Tasks',
     habits: 'Habits',
+    routines: 'Routines',
     reminders: 'Reminders',
     learning: 'Learning',
     analytics: 'Analytics',
@@ -29,6 +30,7 @@ const TopNavbar = memo(function TopNavbar({
     chatId,
     loading,
     online,
+    learningModeActive = false,
 }) {
     const isChatActive = !activeSection && !liveOpen;
     const isTtsUnavailable = !engineReady && Boolean(ttsError);
@@ -109,8 +111,19 @@ const TopNavbar = memo(function TopNavbar({
                 })}
             </nav>
 
-            {/* RIGHT: Mute Controls + Live Voice Toggle + Status */}
+            {/* RIGHT: Study Mode Pill + Mute Controls + Live Voice Toggle + Status */}
             <div className="flex shrink-0 items-center gap-1.5">
+                {learningModeActive && (
+                    <button
+                        type="button"
+                        onClick={() => onSelectSection('learning')}
+                        title="Learning Mode is ON — click to manage or sync to Obsidian"
+                        className="flex h-7 shrink-0 items-center gap-1.5 border border-[#D95D24] bg-[#1A0F0A] px-2 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#FF944D] transition-colors hover:bg-[#D95D24] hover:text-[#060606]"
+                    >
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
+                        <span className="hidden sm:inline">Study ON</span>
+                    </button>
+                )}
                 {liveOpen || voiceState !== 'idle' ? (
                     <MuteButton
                         mode="mic"

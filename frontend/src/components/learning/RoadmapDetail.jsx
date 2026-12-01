@@ -52,6 +52,8 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     const [ragResults, setRagResults] = useState([]);
     const [ragSearching, setRagSearching] = useState(false);
     const [ragSearched, setRagSearched] = useState(false);
+    const [obsidianInfo, setObsidianInfo] = useState(null);
+    const [syncingObsidian, setSyncingObsidian] = useState(false);
 
     const loadInsights = useCallback(async (id) => {
         try {
@@ -88,6 +90,11 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                         setFolderInput(data.folder.folder_path);
                     }
                 }
+            })
+            .catch(() => {});
+        learningService.getObsidianStatus(roadmap.id)
+            .then((data) => {
+                if (!cancelled) setObsidianInfo(data);
             })
             .catch(() => {});
         return () => { cancelled = true; };
@@ -291,6 +298,30 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
             setError(searchErr.message || 'Code search failed.');
         } finally {
             setRagSearching(false);
+        }
+    };
+
+    const handleSyncObsidianForRoadmap = async () => {
+        if (syncingObsidian) return;
+        setSyncingObsidian(true);
+        setError('');
+        try {
+            await learningService.syncObsidian({ roadmapId: detail.id, force: false, useAi: true });
+            const refreshed = await learningService.getObsidianStatus(detail.id);
+            setObsidianInfo(refreshed);
+            onChanged?.();
+        } catch (obsErr) {
+            setError(obsErr.message || 'Could not generate Obsidian notes.');
+        } finally {
+            setSyncingObsidian(false);
+        }
+    };
+
+    const handleOpenObsidianNote = async (relNotePath = null) => {
+        try {
+            await learningService.openInObsidian(relNotePath);
+        } catch (obsErr) {
+            setError(obsErr.message || 'Could not open Obsidian.');
         }
     };
 
@@ -590,6 +621,38 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                                                                 >
                                                                     {f.rel_path}
                                                                 </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            {obsidianInfo?.configured && obsidianInfo?.vault_exists && (
+                                                <div className="border-t border-[#F2EFE9]/10 pt-3">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="font-mono text-[11px] text-[#8E867D]">
+                                                            Obsidian notes ({(obsidianInfo.notes || []).length})
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleSyncObsidianForRoadmap}
+                                                            disabled={syncingObsidian}
+                                                            className="border border-[#D95D24]/60 px-2.5 py-1 font-mono text-[10px] text-[#E87D42] hover:bg-[#D95D24] hover:text-[#060606] disabled:opacity-40"
+                                                        >
+                                                            {syncingObsidian ? 'Generating…' : 'Generate Obsidian Notes'}
+                                                        </button>
+                                                    </div>
+                                                    {obsidianInfo.notes?.length > 0 && (
+                                                        <div className="mt-2 flex flex-wrap gap-1.5">
+                                                            {obsidianInfo.notes.map((n) => (
+                                                                <button
+                                                                    key={n.id}
+                                                                    type="button"
+                                                                    onClick={() => handleOpenObsidianNote(n.rel_note_path)}
+                                                                    className="border border-[#F2EFE9]/14 bg-[#0B0A09] px-2 py-0.5 font-mono text-[10px] text-[#CFC9BF] hover:border-[#D95D24] hover:text-[#F2EFE9]"
+                                                                >
+                                                                    {n.topic_name || '_Roadmap Index'} ↗
+                                                                </button>
                                                             ))}
                                                         </div>
                                                     )}

@@ -8,6 +8,7 @@ import ConfirmationModal from '../components/ConfirmationModal';
 import RoadmapDetail from '../components/learning/RoadmapDetail';
 import SuggestedLinks from '../components/learning/SuggestedLinks';
 import CodeSuggestions from '../components/learning/CodeSuggestions';
+import ObsidianLearningBar from '../components/learning/ObsidianLearningBar';
 
 const CATEGORIES = ['technical', 'academic', 'personal'];
 
@@ -163,6 +164,8 @@ const Learning = () => {
 
     return (
         <div data-spidey-section="learning" className="space-y-6">
+            <ObsidianLearningBar roadmaps={roadmaps} onChanged={loadAll} />
+
             {/* Calm Single-Row Controls: 2 clean tabs + quiet summary + New button */}
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-1 border border-[#F2EFE9]/12 bg-[#060606] p-1 font-mono text-xs">

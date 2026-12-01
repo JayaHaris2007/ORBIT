@@ -23,6 +23,7 @@ const LEGACY_ACTIVE_CHAT_KEY = 'jarvis_active_chat_id';
 const SLASH_COMMANDS = [
     { cmd: '/tasks', desc: 'Open Tasks', section: 'tasks' },
     { cmd: '/habits', desc: 'Open Habits', section: 'habits' },
+    { cmd: '/routines', desc: 'Open Routines', section: 'routines' },
     { cmd: '/learning', desc: 'Open Learning', section: 'learning' },
     { cmd: '/reminders', desc: 'Open Reminders & Memory', section: 'reminders' },
     { cmd: '/analytics', desc: 'Open Analytics', section: 'analytics' },
@@ -39,6 +40,7 @@ const ROUTE_TO_SECTION = {
     '/tasks': 'tasks',
     '/todos': 'tasks',
     '/habits': 'habits',
+    '/routines': 'routines',
     '/reminders': 'reminders',
     '/memories': 'reminders',
     '/notes': 'reminders',
@@ -50,6 +52,7 @@ const ROUTE_TO_SECTION = {
 const SECTION_TO_ROUTE = {
     tasks: '/todos',
     habits: '/habits',
+    routines: '/routines',
     reminders: '/reminders',
     learning: '/learning',
     analytics: '/analytics',
@@ -61,6 +64,7 @@ function normalizeSectionKey(raw) {
     const key = String(raw).toLowerCase().replace(/^\//, '').trim();
     if (key === 'tasks' || key === 'todos' || key === 'todo') return 'tasks';
     if (key === 'habits' || key === 'habit') return 'habits';
+    if (key === 'routines' || key === 'routine' || key === 'regimen' || key === 'regimens') return 'routines';
     if (key === 'reminders' || key === 'reminder' || key === 'memories' || key === 'memory' || key === 'notes') return 'reminders';
     if (key === 'learning' || key === 'roadmaps' || key === 'study') return 'learning';
     if (key === 'analytics' || key === 'stats' || key === 'telemetry') return 'analytics';
@@ -82,7 +86,10 @@ function detectTopicSection(text) {
     if (/\b(?:learn\w*|roadmaps?|stud(?:y|ying)|topics?|lessons?|modules?)\b/.test(t)) {
         return 'learning';
     }
-    if (/\b(?:habits?|streaks?|daily\s+routine)\b/.test(t)) {
+    if (/\b(?:routines?|regimens?|shampoo|medications?)\b/.test(t)) {
+        return 'routines';
+    }
+    if (/\b(?:habits?|streaks?)\b/.test(t)) {
         return 'habits';
     }
     if (/\b(?:reminders?|remind\s+me|memor(?:y|ies)|remember\s+that|notes?|what\s+do\s+you\s+(?:know|remember)\s+about\s+me)\b/.test(t)) {
@@ -139,6 +146,7 @@ export default function SpideyWorkspace() {
     const [sectionReplyToast, setSectionReplyToast] = useState(null);
     const [liveOpen, setLiveOpen] = useState(false);
     const [liveTurns, setLiveTurns] = useState([]);
+    const [learningModeActive, setLearningModeActive] = useState(false);
 
     const lastNotificationId = useRef(0);
     const conversationEndRef = useRef(null);
@@ -718,6 +726,27 @@ export default function SpideyWorkspace() {
         };
     }, [toggleLiveMode]);
 
+    useEffect(() => {
+        if (!currentUser) return undefined;
+        let cancelled = false;
+        const fetchLearningMode = () => {
+            apiRequest('/api/learning/mode')
+                .then((res) => {
+                    if (!cancelled) setLearningModeActive(Boolean(res?.active));
+                })
+                .catch(() => {});
+        };
+        fetchLearningMode();
+        const onRefreshEvt = () => fetchLearningMode();
+        window.addEventListener('orbit:refresh', onRefreshEvt);
+        const timer = setInterval(fetchLearningMode, 30000);
+        return () => {
+            cancelled = true;
+            window.removeEventListener('orbit:refresh', onRefreshEvt);
+            clearInterval(timer);
+        };
+    }, [currentUser, revision]);
+
     const isHero = messages.length === 0 && !loading;
     const brainState = brain?.brainState || 'idle';
     const isFullLiveOverlay = liveOpen && !activeSection;
@@ -758,6 +787,7 @@ export default function SpideyWorkspace() {
                 chatId={chatId}
                 loading={loading}
                 online={online}
+                learningModeActive={learningModeActive}
             />
 
             <ChatHistoryDrawer
@@ -883,6 +913,8 @@ export default function SpideyWorkspace() {
                             onInterrupt={voiceSession.interrupt}
                             onRetry={() => voiceSession.startSession('live', chatId)}
                             onClose={stopLiveMode}
+                            learningModeActive={learningModeActive}
+                            onOpenLearning={() => openSection('learning')}
                         />
                     </Suspense>
                 )}

@@ -1,6 +1,7 @@
 import {
     BarChart2,
     Bell,
+    CalendarClock,
     CheckSquare,
     GraduationCap,
     ListTodo,
@@ -24,9 +25,17 @@ export const SECTION_META = {
         icon: CheckSquare,
         askPrompt: 'Give me a quick check-in on my habits today.',
     },
+    routines: {
+        id: 'routines',
+        code: '03',
+        label: 'Routines',
+        subtitle: 'Day & time schedules, meds & self-care regimens',
+        icon: CalendarClock,
+        askPrompt: "What's on my routine schedule today?",
+    },
     reminders: {
         id: 'reminders',
-        code: '03',
+        code: '04',
         label: 'Reminders & Memory',
         subtitle: 'Scheduled nudges & long-term memory',
         icon: Bell,
@@ -34,7 +43,7 @@ export const SECTION_META = {
     },
     learning: {
         id: 'learning',
-        code: '04',
+        code: '05',
         label: 'Learning',
         subtitle: 'Roadmaps, topics & practice sync',
         icon: GraduationCap,
@@ -42,7 +51,7 @@ export const SECTION_META = {
     },
     analytics: {
         id: 'analytics',
-        code: '05',
+        code: '06',
         label: 'Analytics',
         subtitle: 'Momentum, streaks & completion telemetry',
         icon: BarChart2,
@@ -50,7 +59,7 @@ export const SECTION_META = {
     },
     settings: {
         id: 'settings',
-        code: '06',
+        code: '07',
         label: 'Settings',
         subtitle: 'Preferences, theme, API & runtime',
         icon: SettingsIcon,
@@ -58,4 +67,4 @@ export const SECTION_META = {
     },
 };
 
-export const SECTION_ORDER = ['tasks', 'habits', 'reminders', 'learning', 'analytics', 'settings'];
+export const SECTION_ORDER = ['tasks', 'habits', 'routines', 'reminders', 'learning', 'analytics', 'settings'];

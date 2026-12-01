@@ -6,6 +6,7 @@ import { SECTION_META } from './sectionMeta';
 const SECTION_COMPONENTS = {
     tasks: lazy(() => import('../../pages/Todos')),
     habits: lazy(() => import('../../pages/Habits')),
+    routines: lazy(() => import('../../pages/Routines')),
     reminders: lazy(() => import('../../pages/RemindersMemory')),
     learning: lazy(() => import('../../pages/Learning')),
     analytics: lazy(() => import('../../pages/Analytics')),
