@@ -12,7 +12,11 @@ from fastapi import APIRouter, Body, Depends, HTTPException, WebSocket, WebSocke
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from agent.gemini import reset_request_gemini_config, set_request_gemini_config
+from agent.openrouter import (
+    DEFAULT_OPENROUTER_MODEL,
+    reset_request_openrouter_config,
+    set_request_openrouter_config,
+)
 from services.auth import ws_authorized
 from services.context import AppContext, get_ctx, resolve_ctx
 from services.llm import (
@@ -34,8 +38,8 @@ MAX_WS_AUDIO_BYTES = 2 * 1024 * 1024
 class ChatPayload(BaseModel):
     message: str
     session_id: str | None = "default"
-    gemini_api_key: str | None = None
-    gemini_model: str | None = None
+    openrouter_api_key: str | None = None
+    openrouter_model: str | None = None
 
 
 @router.post("/generate")
@@ -137,12 +141,12 @@ async def generate_stream(
 async def api_chat(payload: ChatPayload):
     if not payload.message or not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
-    if payload.gemini_api_key:
-        tokens = set_request_gemini_config(payload.gemini_api_key, payload.gemini_model)
+    if payload.openrouter_api_key:
+        tokens = set_request_openrouter_config(payload.openrouter_api_key, payload.openrouter_model)
         try:
             return await process_agent_turn(payload.message, payload.session_id or "default")
         finally:
-            reset_request_gemini_config(tokens)
+            reset_request_openrouter_config(tokens)
     return await process_agent_turn(payload.message, payload.session_id or "default")
 
 
@@ -159,8 +163,8 @@ async def websocket_agent_endpoint(
     _ensure_chat_exists(c.default_chat_id)
     current_chat_id = c.default_chat_id
     # Never accept API keys via URL query parameters (prevents leaking keys into server/proxy logs)
-    ws_gemini_key: str | None = None
-    ws_gemini_model: str | None = None
+    ws_openrouter_key: str | None = None
+    ws_openrouter_model: str | None = None
     ws_ollama_model: str | None = None
     stt_fn = c.transcribe_pcm_bytes or transcribe_pcm_bytes
     try:
@@ -184,7 +188,7 @@ async def websocket_agent_endpoint(
 
         async def _run_and_send_turn(text: str) -> None:
             await websocket.send_json({"type": "status", "state": "thinking"})
-            tokens = set_request_gemini_config(ws_gemini_key, ws_gemini_model)
+            tokens = set_request_openrouter_config(ws_openrouter_key, ws_openrouter_model)
             ollama_tok = set_request_ollama_model(ws_ollama_model)
             try:
                 result = await process_agent_turn(
@@ -197,7 +201,7 @@ async def websocket_agent_endpoint(
                 )
             finally:
                 reset_request_ollama_model(ollama_tok)
-                reset_request_gemini_config(tokens)
+                reset_request_openrouter_config(tokens)
             await websocket.send_json(result)
 
         audio_buffer = bytearray()
@@ -238,15 +242,15 @@ async def websocket_agent_endpoint(
                     payload = {"message": raw_text}
 
                 msg_type = payload.get("type")
-                if "gemini_api_key" in payload:
-                    raw_gkey = payload.get("gemini_api_key")
-                    ws_gemini_key = (
-                        raw_gkey.strip() if isinstance(raw_gkey, str) and raw_gkey.strip() else None
+                if "openrouter_api_key" in payload:
+                    raw_orkey = payload.get("openrouter_api_key")
+                    ws_openrouter_key = (
+                        raw_orkey.strip() if isinstance(raw_orkey, str) and raw_orkey.strip() else None
                     )
-                if "gemini_model" in payload:
-                    raw_gmodel = payload.get("gemini_model")
-                    ws_gemini_model = (
-                        raw_gmodel.strip() if isinstance(raw_gmodel, str) and raw_gmodel.strip() else None
+                if "openrouter_model" in payload:
+                    raw_ormodel = payload.get("openrouter_model")
+                    ws_openrouter_model = (
+                        raw_ormodel.strip() if isinstance(raw_ormodel, str) and raw_ormodel.strip() else None
                     )
                 if "ollama_model" in payload:
                     raw_omodel = payload.get("ollama_model")
@@ -265,12 +269,13 @@ async def websocket_agent_endpoint(
                         }
                     )
                     continue
-                if msg_type == "set_gemini_config":
+                if msg_type == "set_openrouter_config":
                     await websocket.send_json(
                         {
-                            "type": "gemini_config_set",
-                            "active": bool(ws_gemini_key),
-                            "model": ws_gemini_model or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash"),
+                            "type": "openrouter_config_set",
+                            "active": bool(ws_openrouter_key),
+                            "model": ws_openrouter_model
+                            or os.environ.get("OPENROUTER_MODEL", DEFAULT_OPENROUTER_MODEL),
                         }
                     )
                     continue

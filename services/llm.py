@@ -1,4 +1,4 @@
-"""LLM backend readiness, Ollama/Gemini generation, and tool-loop dispatch."""
+"""LLM backend readiness, Ollama/OpenRouter generation, and tool-loop dispatch."""
 
 from __future__ import annotations
 
@@ -261,8 +261,8 @@ def _ollama_check() -> None:
 
 
 def _llm_available() -> bool:
-    """Return True if Gemini API is configured or Ollama is running with the model."""
-    if _app().is_gemini_active():
+    """Return True if OpenRouter API is configured or Ollama is running with the model."""
+    if _app().is_openrouter_active():
         return True
     try:
         _app()._ollama_check()
@@ -293,8 +293,8 @@ def _check_ollama_ps() -> dict[str, Any]:
 
 
 def ensure_model_loaded() -> None:
-    """Ensure active LLM backend (Gemini API or local Ollama) is available."""
-    if _app().is_gemini_active():
+    """Ensure active LLM backend (OpenRouter API or local Ollama) is available."""
+    if _app().is_openrouter_active():
         return
     _app()._ollama_check()
 
@@ -644,12 +644,12 @@ def generate_response(
             )
         model_context = _app().select_generation_context(context, prompt)
         model_messages = [{"role": "system", "content": system_prompt}, *model_context]
-        gemini_key, gemini_model = _app().get_active_gemini_config()
-        if gemini_key:
-            resp = _app().gemini_chat_request(
+        or_key, or_model = _app().get_active_openrouter_config()
+        if or_key:
+            resp = _app().openrouter_chat_request(
                 model_messages,
-                api_key=gemini_key,
-                model=gemini_model,
+                api_key=or_key,
+                model=or_model,
                 max_tokens=max_new_tokens,
             )
             return (resp.get("message") or {}).get("content", "").strip()
@@ -772,7 +772,7 @@ def respond_with_tools(
             return AgentResult(
                 reply=reply.strip(),
                 ui_actions=[],
-                provider="gemini" if _app().is_gemini_active() else "ollama",
+                provider="openrouter" if _app().is_openrouter_active() else "ollama",
             )
         except Exception:
             try:
@@ -863,7 +863,7 @@ async def respond_with_tools_stream(
             return AgentResult(
                 reply=clean_reply,
                 ui_actions=[],
-                provider="gemini" if _app().is_gemini_active() else "ollama",
+                provider="openrouter" if _app().is_openrouter_active() else "ollama",
             )
 
 

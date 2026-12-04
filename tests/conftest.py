@@ -53,7 +53,8 @@ def isolate_app_environment(temp_db, monkeypatch):
 
     monkeypatch.setattr(profile_and_nav, "_last_morning_brief_date", None)
 
-    # Reset frontend open/closed presence between tests so presence state never leaks
+    # Reset Ollama readiness cache and frontend presence between tests so state never leaks
+    monkeypatch.setattr(app, "_ollama_ready", False)
     app.mark_frontend_inactive()
     yield temp_db
     app.mark_frontend_inactive()

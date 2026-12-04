@@ -483,11 +483,11 @@ def sync_roadmap_index(roadmap_id: int) -> dict[str, Any]:
 
 
 def _default_llm_for_notes(system_prompt: str, user_prompt: str) -> str | None:
-    """Call active LLM backend (Gemini or Ollama) without breaking if offline."""
+    """Call active LLM backend (OpenRouter or Ollama) without breaking if offline."""
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return None
     try:
-        from agent.gemini import gemini_chat_request, get_active_gemini_config
+        from agent.openrouter import get_active_openrouter_config, openrouter_chat_request
         from services.context import get_ctx
         from services.llm import _generate_ollama, _llm_available
 
@@ -497,12 +497,12 @@ def _default_llm_for_notes(system_prompt: str, user_prompt: str) -> str | None:
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ]
-        gemini_key, gemini_model = get_active_gemini_config()
-        if gemini_key:
-            resp = gemini_chat_request(
+        or_key, or_model = get_active_openrouter_config()
+        if or_key:
+            resp = openrouter_chat_request(
                 messages,
-                api_key=gemini_key,
-                model=gemini_model,
+                api_key=or_key,
+                model=or_model,
                 max_tokens=700,
             )
             content = ((resp.get("message") or {}).get("content") or "").strip()

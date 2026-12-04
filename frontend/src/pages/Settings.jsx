@@ -7,13 +7,22 @@ import { motion, AnimatePresence } from 'framer-motion';
 import ConfirmationModal from '../components/ConfirmationModal';
 import {
     apiRequest,
-    DEFAULT_GEMINI_MODEL,
-    GEMINI_KEY_STORAGE,
-    GEMINI_MODEL_STORAGE,
+    DEFAULT_OPENROUTER_MODEL,
+    OPENROUTER_KEY_STORAGE,
+    OPENROUTER_MODEL_STORAGE,
     OLLAMA_MODEL_STORAGE,
-    getGeminiConfig,
+    getOpenRouterConfig,
     getOllamaModelConfig,
 } from '../services/api';
+
+const FALLBACK_OPENROUTER_FREE_MODELS = [
+    { id: 'openrouter/free', name: 'OpenRouter Free Auto-Router (Recommended)', supports_tools: true },
+    { id: 'meta-llama/llama-3.3-70b-instruct:free', name: 'Meta: Llama 3.3 70B Instruct (free)', supports_tools: true },
+    { id: 'google/gemma-3-27b-it:free', name: 'Google: Gemma 3 27B IT (free)', supports_tools: true },
+    { id: 'mistralai/mistral-small-3.1-24b-instruct:free', name: 'Mistral: Small 3.1 24B Instruct (free)', supports_tools: true },
+    { id: 'qwen/qwen3-coder:free', name: 'Qwen: Qwen3 Coder (free)', supports_tools: true },
+    { id: 'deepseek/deepseek-r1-0528:free', name: 'DeepSeek: R1 0528 (free)', supports_tools: false },
+];
 
 const POPULAR_OLLAMA_MODELS = [
     'qwen3.5:4b',
@@ -101,10 +110,12 @@ const Settings = () => {
         }
     });
 
-    const [geminiApiKey, setGeminiApiKey] = useState(() => getGeminiConfig().apiKey);
-    const [geminiModel, setGeminiModel] = useState(() => getGeminiConfig().model);
-    const [showGeminiKey, setShowGeminiKey] = useState(false);
-    const [hasSavedGeminiKey, setHasSavedGeminiKey] = useState(() => Boolean(getGeminiConfig().apiKey));
+    const [openRouterApiKey, setOpenRouterApiKey] = useState(() => getOpenRouterConfig().apiKey);
+    const [openRouterModel, setOpenRouterModel] = useState(() => getOpenRouterConfig().model);
+    const [showOpenRouterKey, setShowOpenRouterKey] = useState(false);
+    const [hasSavedOpenRouterKey, setHasSavedOpenRouterKey] = useState(() => Boolean(getOpenRouterConfig().apiKey));
+    const [openRouterFreeModels, setOpenRouterFreeModels] = useState(FALLBACK_OPENROUTER_FREE_MODELS);
+    const [isRefreshingOpenRouter, setIsRefreshingOpenRouter] = useState(false);
 
     // Local Ollama Multi-Model Discovery, Hot-Swap & Pull State
     const [ollamaReachable, setOllamaReachable] = useState(false);
@@ -142,6 +153,20 @@ const Settings = () => {
         }
     }, [applyOllamaModelsData]);
 
+    const loadOpenRouterFreeModels = useCallback(async (forceRefresh = false) => {
+        setIsRefreshingOpenRouter(true);
+        try {
+            const data = await apiRequest(`/api/openrouter/models${forceRefresh ? '?refresh=true' : ''}`);
+            if (Array.isArray(data?.models) && data.models.length > 0) {
+                setOpenRouterFreeModels(data.models);
+            }
+        } catch {
+            // Keep curated fallback list when offline
+        } finally {
+            setIsRefreshingOpenRouter(false);
+        }
+    }, []);
+
     useEffect(() => {
         let cancelled = false;
         apiRequest('/api/ollama/models')
@@ -154,6 +179,13 @@ const Settings = () => {
             .finally(() => {
                 if (!cancelled) setIsRefreshingModels(false);
             });
+        apiRequest('/api/openrouter/models')
+            .then((data) => {
+                if (!cancelled && Array.isArray(data?.models) && data.models.length > 0) {
+                    setOpenRouterFreeModels(data.models);
+                }
+            })
+            .catch(() => {});
         return () => {
             cancelled = true;
         };
@@ -260,39 +292,39 @@ const Settings = () => {
         showMessage('success', 'Theme updated.');
     };
 
-    const handleSaveGeminiConfig = (e) => {
+    const handleSaveOpenRouterConfig = (e) => {
         e.preventDefault();
-        const trimmedKey = geminiApiKey.trim();
-        const chosenModel = (geminiModel || DEFAULT_GEMINI_MODEL).trim();
+        const trimmedKey = openRouterApiKey.trim();
+        const chosenModel = (openRouterModel || DEFAULT_OPENROUTER_MODEL).trim();
         try {
             if (trimmedKey) {
-                localStorage.setItem(GEMINI_KEY_STORAGE, trimmedKey);
-                localStorage.setItem(GEMINI_MODEL_STORAGE, chosenModel);
-                setHasSavedGeminiKey(true);
-                showMessage('success', `Gemini API active (${chosenModel}).`);
+                localStorage.setItem(OPENROUTER_KEY_STORAGE, trimmedKey);
+                localStorage.setItem(OPENROUTER_MODEL_STORAGE, chosenModel);
+                setHasSavedOpenRouterKey(true);
+                showMessage('success', `OpenRouter free model active (${chosenModel}).`);
             } else {
-                localStorage.removeItem(GEMINI_KEY_STORAGE);
-                localStorage.setItem(GEMINI_MODEL_STORAGE, chosenModel);
-                setHasSavedGeminiKey(false);
-                showMessage('success', 'Cleared Gemini key — using local Ollama.');
+                localStorage.removeItem(OPENROUTER_KEY_STORAGE);
+                localStorage.setItem(OPENROUTER_MODEL_STORAGE, chosenModel);
+                setHasSavedOpenRouterKey(false);
+                showMessage('success', 'Cleared OpenRouter key — using local Ollama.');
             }
-            window.dispatchEvent(new CustomEvent('spidey:gemini_config_changed'));
+            window.dispatchEvent(new CustomEvent('orbit:openrouter_config_changed'));
         } catch (error) {
             console.error(error);
-            showMessage('error', 'Failed to save Gemini API key.');
+            showMessage('error', 'Failed to save OpenRouter API key.');
         }
     };
 
-    const handleClearGeminiConfig = () => {
+    const handleClearOpenRouterConfig = () => {
         try {
-            localStorage.removeItem(GEMINI_KEY_STORAGE);
-            setGeminiApiKey('');
-            setHasSavedGeminiKey(false);
-            window.dispatchEvent(new CustomEvent('spidey:gemini_config_changed'));
+            localStorage.removeItem(OPENROUTER_KEY_STORAGE);
+            setOpenRouterApiKey('');
+            setHasSavedOpenRouterKey(false);
+            window.dispatchEvent(new CustomEvent('orbit:openrouter_config_changed'));
             showMessage('success', 'Switched back to local Ollama.');
         } catch (error) {
             console.error(error);
-            showMessage('error', 'Failed to clear Gemini API key.');
+            showMessage('error', 'Failed to clear OpenRouter API key.');
         }
     };
 
@@ -550,59 +582,100 @@ const Settings = () => {
                 </div>
             </section>
 
-            {/* Cloud AI Engine BYOK */}
+            {/* OpenRouter Free Models API */}
             <section className="ascii-frame bg-[#0A0908]">
                 <div className="flex items-center justify-between border-b border-[#F2EFE9]/10 px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.16em]">
                     <span className="text-[#8E867D]">
-                        <span className="text-[#D95D24]">03 //</span> Optional Cloud Upgrade (Gemini BYOK)
+                        <span className="text-[#D95D24]">03 //</span> OpenRouter Free Models (API)
                     </span>
-                    <span className={hasSavedGeminiKey ? 'text-[#D95D24]' : 'text-[#8E867D]'}>
-                        {hasSavedGeminiKey ? `gemini:${geminiModel}` : `ollama:${activeOllamaModel}`}
+                    <span className={hasSavedOpenRouterKey ? 'text-[#D95D24]' : 'text-[#8E867D]'}>
+                        {hasSavedOpenRouterKey ? `openrouter:${openRouterModel}` : `ollama:${activeOllamaModel}`}
                     </span>
                 </div>
 
-                <form onSubmit={handleSaveGeminiConfig} className="space-y-4 p-4">
+                <form onSubmit={handleSaveOpenRouterConfig} className="space-y-4 p-4">
                     <p className="font-mono text-[11px] leading-relaxed text-[#8E867D]">
-                        Optionally provide a Google AI Studio Gemini API key (stored only in this browser) to run ORBIT remotely without local Ollama.
+                        Optionally provide an OpenRouter API key (stored only in this browser) to run ORBIT with zero-cost{' '}
+                        <code className="text-[#F2EFE9]">:free</code> models via{' '}
+                        <a
+                            href="https://openrouter.ai/keys"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[#D95D24] underline underline-offset-2 hover:text-[#E87D42]"
+                        >
+                            openrouter.ai/keys
+                        </a>
+                        .
                     </p>
 
                     <div>
                         <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.14em] text-[#8E867D]">
-                            AI Studio API Key
+                            OpenRouter API Key
                         </label>
                         <div className="flex gap-2">
                             <input
-                                type={showGeminiKey ? 'text' : 'password'}
-                                value={geminiApiKey}
-                                onChange={(e) => setGeminiApiKey(e.target.value)}
-                                placeholder="AIza..."
+                                type={showOpenRouterKey ? 'text' : 'password'}
+                                value={openRouterApiKey}
+                                onChange={(e) => setOpenRouterApiKey(e.target.value)}
+                                placeholder="sk-or-v1-..."
                                 autoComplete="off"
                                 className="min-w-0 flex-1 border border-[#F2EFE9]/16 bg-[#060606] px-3 py-2 font-mono text-xs text-[#F2EFE9] outline-none focus:border-[#D95D24]"
                             />
                             <button
                                 type="button"
-                                onClick={() => setShowGeminiKey((v) => !v)}
+                                onClick={() => setShowOpenRouterKey((v) => !v)}
                                 className="border border-[#F2EFE9]/16 bg-[#060606] px-3 py-2 font-mono text-[10px] uppercase text-[#8E867D] hover:border-[#D95D24] hover:text-[#F2EFE9]"
                             >
-                                {showGeminiKey ? '[hide]' : '[show]'}
+                                {showOpenRouterKey ? '[hide]' : '[show]'}
                             </button>
                         </div>
                     </div>
 
                     <div>
-                        <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.14em] text-[#8E867D]">
-                            Gemini Model
-                        </label>
+                        <div className="mb-1.5 flex items-center justify-between">
+                            <label className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8E867D]">
+                                Free Model ({openRouterFreeModels.length} available)
+                            </label>
+                            <button
+                                type="button"
+                                onClick={() => loadOpenRouterFreeModels(true)}
+                                disabled={isRefreshingOpenRouter}
+                                className="font-mono text-[10px] uppercase text-[#8E867D] hover:text-[#D95D24] disabled:opacity-40"
+                            >
+                                {isRefreshingOpenRouter ? '[refreshing…]' : '[refresh_list]'}
+                            </button>
+                        </div>
                         <select
-                            value={geminiModel}
-                            onChange={(e) => setGeminiModel(e.target.value)}
+                            value={
+                                openRouterFreeModels.some((m) => m.id === openRouterModel)
+                                    ? openRouterModel
+                                    : '__custom__'
+                            }
+                            onChange={(e) => {
+                                if (e.target.value !== '__custom__') {
+                                    setOpenRouterModel(e.target.value);
+                                }
+                            }}
                             className="w-full border border-[#F2EFE9]/16 bg-[#060606] px-3 py-2 font-mono text-xs text-[#F2EFE9] outline-none focus:border-[#D95D24]"
                         >
-                            <option value="gemini-3.5-flash">gemini-3.5-flash (Recommended)</option>
-                            <option value="gemini-3.5-pro">gemini-3.5-pro (Best Reasoning)</option>
-                            <option value="gemini-3.8-flash">gemini-3.8-flash (Fast)</option>
-                            <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+                            {openRouterFreeModels.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                    {m.id}
+                                    {m.supports_tools ? ' · tools' : ''}
+                                    {m.context_length ? ` · ${Math.round(m.context_length / 1000)}k ctx` : ''}
+                                </option>
+                            ))}
+                            {!openRouterFreeModels.some((m) => m.id === openRouterModel) && (
+                                <option value="__custom__">{openRouterModel} (custom)</option>
+                            )}
                         </select>
+                        <input
+                            type="text"
+                            value={openRouterModel}
+                            onChange={(e) => setOpenRouterModel(e.target.value)}
+                            placeholder="openrouter/free or any :free model slug"
+                            className="mt-2 w-full border border-[#F2EFE9]/12 bg-[#060606] px-3 py-1.5 font-mono text-[11px] text-[#A8A096] outline-none focus:border-[#D95D24] focus:text-[#F2EFE9]"
+                        />
                     </div>
 
                     <div className="flex items-center gap-2.5 pt-1 font-mono text-xs uppercase">
@@ -612,10 +685,10 @@ const Settings = () => {
                         >
                             [save_config]
                         </button>
-                        {hasSavedGeminiKey && (
+                        {hasSavedOpenRouterKey && (
                             <button
                                 type="button"
-                                onClick={handleClearGeminiConfig}
+                                onClick={handleClearOpenRouterConfig}
                                 className="border border-[#D95D24]/50 bg-[#1B0E09] px-4 py-2.5 text-[#E87D42] hover:bg-[#D95D24] hover:text-[#060606]"
                             >
                                 [use_ollama]

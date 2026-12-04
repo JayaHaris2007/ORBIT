@@ -51,7 +51,7 @@ By keeping all of this context in one private local database (`assistant.db`), O
      ├── 2. 0ms Deterministic Router (services/command_router.py)
      │      Instant local execution for tasks, habits, learning, reminders, & navigation
      ├── 3. Streaming Native Tool Loop (agent/loop.py + agent/tools.py)
-     │      Local Ollama (qwen3.5:4b) or optional Gemini BYOK over shared aiohttp session
+     │      Local Ollama (qwen3.5:4b) or optional OpenRouter Free Models API over shared aiohttp session
      ├── 4. Concurrent Streaming Voice Pipeline (voice/router.py, stt.py, text_clean.py, tts.py)
      │      16kHz PCM WS -> 500ms Pre-roll VAD -> STT -> Sentence-Streamed Phonon TTS
      └── 5. Local Data & Background Jobs (assistant.db + APScheduler)
@@ -60,7 +60,7 @@ By keeping all of this context in one private local database (`assistant.db`), O
 
 ### 1. Hybrid AI Brain & Native Tool Calling
 - **What it does:** Answers technical and everyday questions, streams replies token-by-token, and directly manages your tasks, habits, reminders, memories, and learning roadmaps.
-- **How it works:** Prompts pass through `services/turn_orchestrator.py`: deterministic commands execute in `<2 ms` via `services/command_router.py`, while open-ended or multi-step requests stream over SSE (`/api/generate/stream`) via local **Ollama** (`qwen3.5:4b`) or an optional **Google AI Studio Gemini API key** (BYOK) with confirmation safety (`agent/confirm.py`).
+- **How it works:** Prompts pass through `services/turn_orchestrator.py`: deterministic commands execute in `<2 ms` via `services/command_router.py`, while open-ended or multi-step requests stream over SSE (`/api/generate/stream`) via local **Ollama** (`qwen3.5:4b`) or optional **OpenRouter Free Models** (`openrouter/free` and `:free` models via API) with confirmation safety (`agent/confirm.py`).
 
 ### 2. Hands-Free Live Voice Mode (`Ctrl + Space`)
 - **What it does:** Enables continuous two-way spoken conversation with ORBIT, including mic mute (`M`), mid-sentence barge-in (`Space`), live streaming captions, and spoken command execution.
@@ -301,7 +301,7 @@ DISCORD_VOICE_SILENCE_SECONDS=0.95
 | `/learning` | Open learning roadmaps & linked local code folders |
 | `/reminders` | Manage scheduled reminders & saved memories |
 | `/analytics` | View productivity stats, streaks, and roadmap progress |
-| `/settings` | Configure profile, Gemini BYOK key, notifications, or database reset |
+| `/settings` | Configure profile, OpenRouter free models API key, notifications, or database reset |
 | `/live` or `Ctrl + Space` | Toggle hands-free Live Voice Mode |
 | `M` *(in Live Mode)* | Mute / unmute microphone |
 | `Space` *(in Live Mode)* | Send speech immediately or interrupt ORBIT |

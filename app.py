@@ -86,7 +86,7 @@ MAX_NEW_TOKENS = 2048
 DEFAULT_CHAT_ID = "default"
 DATABASE_PATH = Path(os.environ.get("ORBIT_DB_DIR", BASE_DIR)) / "assistant.db"
 
-# LLM Backend configuration (Ollama + per-request Gemini)
+# LLM Backend configuration (Ollama + per-request OpenRouter Free Models)
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b").strip()
 try:
@@ -106,14 +106,15 @@ logging.getLogger("orbit007").info("LLM backend: ollama (%s @ %s)", OLLAMA_MODEL
 import assistant_tone  # noqa: F401
 from agent.confirm import ConfirmationManager
 from agent.deps import AgentDeps
-from agent.gemini import (  # noqa: F401
-    gemini_chat_request,
-    get_active_gemini_config,
-    is_gemini_active,
-    reset_request_gemini_config,
-    set_request_gemini_config,
-)
 from agent.loop import AgentResult, close_http_sessions, run_agent_loop, run_agent_loop_stream  # noqa: F401
+from agent.openrouter import (  # noqa: F401
+    get_active_openrouter_config,
+    is_openrouter_active,
+    list_openrouter_free_models,
+    openrouter_chat_request,
+    reset_request_openrouter_config,
+    set_request_openrouter_config,
+)
 from learning import classifier as learning_classifier  # noqa: F401
 from learning import code_rag as learning_code_rag  # noqa: F401
 from learning import nudges as learning_nudges  # noqa: F401
@@ -530,17 +531,17 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def gemini_context_middleware(request: Request, call_next):
-    api_key = request.headers.get("x-gemini-api-key")
-    model = request.headers.get("x-gemini-model")
+async def openrouter_context_middleware(request: Request, call_next):
+    api_key = request.headers.get("x-openrouter-api-key")
+    model = request.headers.get("x-openrouter-model")
     ollama_model = request.headers.get("x-ollama-model")
-    tokens = set_request_gemini_config(api_key, model)
+    tokens = set_request_openrouter_config(api_key, model)
     ollama_tok = set_request_ollama_model(ollama_model)
     try:
         return await call_next(request)
     finally:
         reset_request_ollama_model(ollama_tok)
-        reset_request_gemini_config(tokens)
+        reset_request_openrouter_config(tokens)
 
 
 @app.middleware("http")

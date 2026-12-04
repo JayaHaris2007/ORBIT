@@ -139,22 +139,32 @@ async def pull_ollama_model(payload: OllamaPullPayload):
     }
 
 
+@router.get("/api/openrouter/models")
+async def get_openrouter_free_models(refresh: bool = False):
+    from agent.openrouter import get_active_openrouter_config, list_openrouter_free_models
+
+    api_key, _ = get_active_openrouter_config()
+    return await asyncio.to_thread(list_openrouter_free_models, api_key=api_key, force_refresh=refresh)
+
+
 @router.get("/api/health")
 @router.get("/health")
 async def health():
+    from agent.openrouter import get_active_openrouter_config
     from runtime.models import REGISTRY
 
     a = _app()
+    or_key, or_model = get_active_openrouter_config()
     reachable = a._llm_available()
-    ps_info = a._check_ollama_ps() if reachable else {}
+    ps_info = a._check_ollama_ps() if (reachable and not or_key) else {}
     res = {
         "status": "ok",
-        "llm_backend": "ollama",
+        "llm_backend": "openrouter" if or_key else "ollama",
         "llm_reachable": reachable,
         "db_connected": a.DATABASE_PATH.exists(),
         "db_path": str(a.DATABASE_PATH),
-        "api_version": "spidey-local-2026-11",
-        "model": a.OLLAMA_MODEL,
+        "api_version": "orbit-local-2026-12",
+        "model": or_model if or_key else a.OLLAMA_MODEL,
         "database": str(a.DATABASE_PATH),
         "semantic_memory": os.environ.get("AI_ENABLE_SEMANTIC_MEMORY", "1") != "0",
         "scheduler_running": a.reminder_scheduler.running if hasattr(a, "reminder_scheduler") else False,

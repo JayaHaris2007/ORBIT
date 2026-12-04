@@ -2,7 +2,7 @@
 
 Turns raw pasted outlines, course syllabi, or multi-line topic lists into a clean
 roadmap name, category, description, and module-grouped topic tree. Uses the active
-LLM (Gemini BYOK or local Ollama) when available and validates completeness against
+LLM (OpenRouter free models or local Ollama) when available and validates completeness against
 the deterministic hierarchical parser so no topics are silently dropped.
 """
 
@@ -393,11 +393,11 @@ def _extract_json_object(raw: str) -> dict[str, Any] | None:
 
 
 def _default_llm_organizer_call(system_prompt: str, user_prompt: str) -> str | None:
-    """Invoke active Gemini BYOK or local Ollama model to organize raw syllabus JSON."""
+    """Invoke active OpenRouter or local Ollama model to organize raw syllabus JSON."""
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return None
     try:
-        from agent.gemini import gemini_chat_request, get_active_gemini_config
+        from agent.openrouter import get_active_openrouter_config, openrouter_chat_request
         from services.context import get_ctx
         from services.llm import _generate_ollama, _llm_available
 
@@ -408,12 +408,12 @@ def _default_llm_organizer_call(system_prompt: str, user_prompt: str) -> str | N
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ]
-        gemini_key, gemini_model = get_active_gemini_config()
-        if gemini_key:
-            resp = gemini_chat_request(
+        or_key, or_model = get_active_openrouter_config()
+        if or_key:
+            resp = openrouter_chat_request(
                 messages,
-                api_key=gemini_key,
-                model=gemini_model,
+                api_key=or_key,
+                model=or_model,
                 max_tokens=2048,
             )
             return str((resp.get("message") or {}).get("content") or "").strip() or None

@@ -180,12 +180,12 @@ def _web_search_reply(query: str) -> tuple[str, str]:
                     ),
                 },
             ]
-            gemini_key, gemini_model = _app().get_active_gemini_config()
-            if gemini_key:
-                resp = _app().gemini_chat_request(
+            or_key, or_model = _app().get_active_openrouter_config()
+            if or_key:
+                resp = _app().openrouter_chat_request(
                     summary_messages,
-                    api_key=gemini_key,
-                    model=gemini_model,
+                    api_key=or_key,
+                    model=or_model,
                     max_tokens=512,
                 )
                 summary = ((resp.get("message") or {}).get("content") or "").strip()

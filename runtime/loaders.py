@@ -136,15 +136,15 @@ def load_all_models_eager(
     log.info("=== BEGINNING SINGLE-PROCESS EAGER MODEL INITIALIZATION ===")
     total_start = time.perf_counter()
 
-    # 1. LLM (Ollama or Gemini API)
+    # 1. LLM (Ollama or OpenRouter Free Models API)
     llm_backend = os.environ.get("LLM_BACKEND", "ollama").strip().lower()
-    if llm_backend == "gemini":
-        gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
-        log.info("LLM_BACKEND=gemini (model=%s); skipping local Ollama startup check.", gemini_model)
+    if llm_backend == "openrouter":
+        or_model = os.environ.get("OPENROUTER_MODEL", "openrouter/free").strip() or "openrouter/free"
+        log.info("LLM_BACKEND=openrouter (model=%s); skipping local Ollama startup check.", or_model)
         REGISTRY.register(
             "llm",
-            "gemini",
-            metrics={"backend": "gemini", "model": gemini_model, "load_time": 0.0, "device": "cloud"},
+            "openrouter",
+            metrics={"backend": "openrouter", "model": or_model, "load_time": 0.0, "device": "cloud"},
         )
         ollama_active = False
     else:
@@ -176,7 +176,7 @@ def load_all_models_eager(
             err_msg = (
                 f"Ollama is not running at {ollama_url} or model '{ollama_model}' not found. "
                 f"Start Ollama with `ollama serve` and pull the model with `ollama pull {ollama_model}` "
-                f"(or provide a Gemini API key in Settings)."
+                f"(or configure an OpenRouter API key in Settings for free cloud models)."
             )
             log.warning(err_msg)
             REGISTRY.fail("llm", err_msg)

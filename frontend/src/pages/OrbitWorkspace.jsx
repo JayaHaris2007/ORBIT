@@ -95,7 +95,7 @@ function detectTopicSection(text) {
     if (/\b(?:reminders?|remind\s+me|memor(?:y|ies)|remember\s+that|notes?|what\s+do\s+you\s+(?:know|remember)\s+about\s+me)\b/.test(t)) {
         return 'reminders';
     }
-    if (/\b(?:settings?|preferences?|change\s+theme|api\s+key|gemini\s+key)\b/.test(t)) {
+    if (/\b(?:settings?|preferences?|change\s+theme|api\s+key|openrouter\s+key)\b/.test(t)) {
         return 'settings';
     }
     if (/\b(?:tasks?|to-?dos?|to\s+dos?|what'?s\s+pending\s+today)\b/.test(t)) {

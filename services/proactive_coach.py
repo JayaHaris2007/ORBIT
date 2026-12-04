@@ -349,12 +349,12 @@ def _humanize_checkin_with_llm(
             {"role": "system", "content": system_msg},
             {"role": "user", "content": user_msg},
         ]
-        gemini_key, gemini_model = a.get_active_gemini_config()
-        if gemini_key:
-            resp = a.gemini_chat_request(
+        or_key, or_model = a.get_active_openrouter_config()
+        if or_key:
+            resp = a.openrouter_chat_request(
                 messages,
-                api_key=gemini_key,
-                model=gemini_model,
+                api_key=or_key,
+                model=or_model,
                 max_tokens=110,
                 timeout=12.0,
             )

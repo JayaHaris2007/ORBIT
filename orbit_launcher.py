@@ -793,7 +793,7 @@ def launch_gui() -> None:
         "phi4-mini",
     ]
     model_combo = add_field(cfg_frame, "OLLAMA MODEL", model_var, default_model_presets, width=18)
-    add_field(cfg_frame, "LLM BACKEND", llm_var, ["ollama", "gemini"], width=10)
+    add_field(cfg_frame, "LLM BACKEND", llm_var, ["ollama", "openrouter"], width=10)
     add_field(cfg_frame, "TTS ENGINE", tts_var, ["phonon", "sapi"], width=10)
     add_field(cfg_frame, "COACH (MIN)", coach_min_var, width=6)
 

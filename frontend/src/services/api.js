@@ -33,12 +33,10 @@ export const sendFrontendPresence = (active, chatId = null, { keepalive = false 
     }
 };
 
-export const GEMINI_KEY_STORAGE = 'spidey_gemini_api_key';
-export const GEMINI_MODEL_STORAGE = 'spidey_gemini_model';
+export const OPENROUTER_KEY_STORAGE = 'orbit_openrouter_api_key';
+export const OPENROUTER_MODEL_STORAGE = 'orbit_openrouter_model';
 export const OLLAMA_MODEL_STORAGE = 'spidey_ollama_model';
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
-
-const DEPRECATED_GEMINI_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']);
+export const DEFAULT_OPENROUTER_MODEL = 'openrouter/free';
 
 export const getOllamaModelConfig = () => {
     try {
@@ -48,31 +46,29 @@ export const getOllamaModelConfig = () => {
     }
 };
 
-export const getGeminiConfig = () => {
+export const getOpenRouterConfig = () => {
     try {
-        const apiKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
-        let model = (localStorage.getItem(GEMINI_MODEL_STORAGE) || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL;
-        if (DEPRECATED_GEMINI_MODELS.has(model) || (model === 'gemini-4-hydrogen' && !localStorage.getItem('spidey_gemini_model_v35'))) {
-            model = DEFAULT_GEMINI_MODEL;
-            localStorage.setItem(GEMINI_MODEL_STORAGE, model);
-            localStorage.setItem('spidey_gemini_model_v35', '1');
-        }
+        // Clean up any legacy Gemini API key previously saved in browser storage
+        localStorage.removeItem('spidey_gemini_api_key');
+        localStorage.removeItem('spidey_gemini_model');
+        const apiKey = (localStorage.getItem(OPENROUTER_KEY_STORAGE) || '').trim();
+        const model = (localStorage.getItem(OPENROUTER_MODEL_STORAGE) || DEFAULT_OPENROUTER_MODEL).trim() || DEFAULT_OPENROUTER_MODEL;
         return { apiKey, model };
     } catch {
-        return { apiKey: '', model: DEFAULT_GEMINI_MODEL };
+        return { apiKey: '', model: DEFAULT_OPENROUTER_MODEL };
     }
 };
 
-export const getGeminiHeaders = () => {
+export const getLlmHeaders = () => {
     const headers = {};
     const ollamaModel = getOllamaModelConfig();
     if (ollamaModel) {
         headers['X-Ollama-Model'] = ollamaModel;
     }
-    const { apiKey, model } = getGeminiConfig();
+    const { apiKey, model } = getOpenRouterConfig();
     if (apiKey) {
-        headers['X-Gemini-Api-Key'] = apiKey;
-        headers['X-Gemini-Model'] = model;
+        headers['X-OpenRouter-Api-Key'] = apiKey;
+        headers['X-OpenRouter-Model'] = model;
     }
     return headers;
 };
@@ -81,7 +77,7 @@ export const apiRequest = async (path, options = {}) => {
     const headers = {
         'Content-Type': 'application/json',
         'X-Orbit-Client-Id': FRONTEND_CLIENT_ID,
-        ...getGeminiHeaders(),
+        ...getLlmHeaders(),
         ...(options.headers || {})
     };
     if (ORBIT_TOKEN) {
@@ -102,7 +98,7 @@ export const apiStreamRequest = async (path, options = {}, onEvent) => {
     const headers = {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
-        ...getGeminiHeaders(),
+        ...getLlmHeaders(),
         ...(options.headers || {})
     };
     if (ORBIT_TOKEN) {

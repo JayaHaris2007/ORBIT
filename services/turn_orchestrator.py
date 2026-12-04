@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from agent.gemini import is_gemini_active
+from agent.openrouter import is_openrouter_active
 from services.command_router import _handle_local_command
 from services.context import AppContext, resolve_ctx
 from services.llm import (
@@ -44,11 +44,13 @@ async def _call_maybe_async(cb: Callable[..., Any] | None, *args: Any) -> None:
 
 def _fallback_error_reply(err: Exception, local_error_msg: str | None, channel: str) -> tuple[str, str]:
     if local_error_msg:
-        provider = "gemini" if is_gemini_active() else "ollama"
+        provider = "openrouter" if is_openrouter_active() else "ollama"
         return local_error_msg, provider
-    if is_gemini_active():
-        prefix = "I'm having trouble reaching the Gemini API" if channel == "agent" else "Gemini API error"
-        return f"{prefix}: {err}", "gemini"
+    if is_openrouter_active():
+        prefix = (
+            "I'm having trouble reaching the OpenRouter API" if channel == "agent" else "OpenRouter API error"
+        )
+        return f"{prefix}: {err}", "openrouter"
     return (
         "I'm having trouble connecting to my local language model right now. "
         "Please make sure Ollama is running (`ollama serve`).",
