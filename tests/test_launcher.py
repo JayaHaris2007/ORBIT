@@ -48,3 +48,54 @@ def test_supervisor_emit_log_handles_all_channels():
         sup._emit_log(channel, f"hello from {channel}")
     assert len(collected) == 5
     assert "hello from launcher" in sup.services["launcher"].logs
+
+
+def test_openrouter_env_save_load_and_log_redaction(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("LLM_BACKEND=ollama\n", encoding="utf-8")
+
+    orbit_launcher.save_env_values(
+        {
+            "LLM_BACKEND": "openrouter",
+            "OPENROUTER_API_KEY": "sk-or-v1-supersecretkey9876",
+            "OPENROUTER_MODEL": "openrouter/free",
+        },
+        env_path=env_file,
+    )
+    loaded = orbit_launcher.load_env_config(env_file)
+    assert loaded["LLM_BACKEND"] == "openrouter"
+    assert loaded["OPENROUTER_API_KEY"] == "sk-or-v1-supersecretkey9876"
+    assert loaded["OPENROUTER_MODEL"] == "openrouter/free"
+
+    redacted = orbit_launcher.redact_env_for_log(loaded)
+    assert "supersecret" not in redacted["OPENROUTER_API_KEY"]
+    assert redacted["OPENROUTER_API_KEY"].endswith("9876")
+    assert redacted["OPENROUTER_MODEL"] == "openrouter/free"
+
+
+def test_build_service_command_passes_and_clears_openrouter_key(tmp_path, monkeypatch):
+    venv_py = tmp_path / ".venv" / "Scripts" / "python.exe"
+    venv_py.parent.mkdir(parents=True)
+    venv_py.write_text("", encoding="utf-8")
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-old-env-key")
+
+    _, env_set, _ = orbit_launcher.build_service_command(
+        "backend",
+        env_cfg={
+            "LLM_BACKEND": "openrouter",
+            "OPENROUTER_API_KEY": "sk-or-v1-new-key",
+            "OPENROUTER_MODEL": "openrouter/free",
+        },
+        base_dir=tmp_path,
+    )
+    assert env_set["LLM_BACKEND"] == "openrouter"
+    assert env_set["OPENROUTER_API_KEY"] == "sk-or-v1-new-key"
+    assert env_set["OPENROUTER_MODEL"] == "openrouter/free"
+
+    _, env_cleared, _ = orbit_launcher.build_service_command(
+        "backend",
+        env_cfg={"LLM_BACKEND": "ollama", "OPENROUTER_API_KEY": ""},
+        base_dir=tmp_path,
+    )
+    assert "OPENROUTER_API_KEY" not in env_cleared

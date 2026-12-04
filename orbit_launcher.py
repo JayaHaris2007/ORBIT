@@ -62,6 +62,8 @@ def load_env_config(env_path: Path = ENV_PATH) -> dict[str, str]:
     config: dict[str, str] = {
         "OLLAMA_URL": f"http://{OLLAMA_HOST}:{OLLAMA_PORT}",
         "OLLAMA_MODEL": "qwen3.5:4b",
+        "OPENROUTER_API_KEY": "",
+        "OPENROUTER_MODEL": "openrouter/free",
         "TTS_BACKEND": "phonon",
         "LLM_BACKEND": "ollama",
         "ORBIT_ALLOW_HUB": "1",
@@ -108,6 +110,23 @@ def save_env_values(updates: dict[str, str], env_path: Path = ENV_PATH) -> None:
         new_lines.append(f"{key}={val}")
 
     env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+
+def redact_env_for_log(values: dict[str, str]) -> dict[str, str]:
+    """Mask sensitive API keys/tokens before printing config updates into launcher logs."""
+    redacted: dict[str, str] = {}
+    for key, val in values.items():
+        upper = key.upper()
+        if any(marker in upper for marker in ("KEY", "TOKEN", "SECRET")):
+            if not val:
+                redacted[key] = "(empty)"
+            elif len(val) <= 8:
+                redacted[key] = "••••"
+            else:
+                redacted[key] = f"{val[:6]}••••{val[-4:]}"
+        else:
+            redacted[key] = val
+    return redacted
 
 
 def is_port_open(host: str, port: int, timeout: float = 0.6) -> bool:
@@ -187,6 +206,8 @@ def build_service_command(
     for k, v in cfg.items():
         if v != "":
             env[k] = v
+        elif k in ("OPENROUTER_API_KEY",):
+            env.pop(k, None)
 
     if service_name == "ollama":
         ollama_exe = shutil.which("ollama")
@@ -460,8 +481,8 @@ def launch_gui() -> None:
 
     root = tk.Tk()
     root.title("ORBIT // Control Center")
-    root.geometry("1040x720")
-    root.minsize(900, 620)
+    root.geometry("1120x740")
+    root.minsize(980, 640)
     root.configure(bg=BG)
 
     ico_path = BASE_DIR / "orbit.ico"
@@ -536,18 +557,25 @@ def launch_gui() -> None:
 
     # --- State variables ---
     model_var = tk.StringVar(value=cfg.get("OLLAMA_MODEL", "qwen3.5:4b"))
+    openrouter_key_var = tk.StringVar(value=cfg.get("OPENROUTER_API_KEY", ""))
+    openrouter_model_var = tk.StringVar(
+        value=cfg.get("OPENROUTER_MODEL", "openrouter/free") or "openrouter/free"
+    )
     tts_var = tk.StringVar(value=cfg.get("TTS_BACKEND", "phonon"))
     llm_var = tk.StringVar(value=cfg.get("LLM_BACKEND", "ollama"))
     coach_min_var = tk.StringVar(value=cfg.get("ORBIT_COACH_INTERVAL_MINUTES", "45"))
     auto_open_var = tk.BooleanVar(value=True)
     active_tab = tk.StringVar(value="all")
     auto_scroll_var = tk.BooleanVar(value=True)
+    show_or_key_var = tk.BooleanVar(value=False)
 
     all_logs: list[tuple[str, str]] = []
 
     def current_env_overrides() -> dict[str, str]:
         return {
             "OLLAMA_MODEL": model_var.get().strip() or "qwen3.5:4b",
+            "OPENROUTER_API_KEY": openrouter_key_var.get().strip(),
+            "OPENROUTER_MODEL": openrouter_model_var.get().strip() or "openrouter/free",
             "TTS_BACKEND": tts_var.get().strip() or "phonon",
             "LLM_BACKEND": llm_var.get().strip() or "ollama",
             "ORBIT_COACH_INTERVAL_MINUTES": coach_min_var.get().strip() or "45",
@@ -556,7 +584,7 @@ def launch_gui() -> None:
     def save_config() -> None:
         updates = current_env_overrides()
         save_env_values(updates)
-        log_queue.put(("launcher", f"[config] saved settings to .env: {updates}"))
+        log_queue.put(("launcher", f"[config] saved settings to .env: {redact_env_for_log(updates)}"))
 
     # --- Header ---
     header = tk.Frame(root, bg=BG, padx=20, pady=14)
@@ -573,7 +601,7 @@ def launch_gui() -> None:
     ).pack(anchor="w")
     tk.Label(
         title_box,
-        text="Local AI Assistant Supervisor · Ollama + FastAPI + React",
+        text="Local AI Assistant Supervisor · Ollama / OpenRouter + FastAPI + React",
         bg=BG,
         fg=MUTED,
         font=("Segoe UI", 9),
@@ -605,11 +633,21 @@ def launch_gui() -> None:
 
         def _worker() -> None:
             log_queue.put(("launcher", "Starting ORBIT stack..."))
-            supervisor.start_service("ollama", env_cfg=overrides)
-            for _ in range(15):
-                if is_port_open(OLLAMA_HOST, OLLAMA_PORT):
-                    break
-                time.sleep(0.4)
+            if overrides.get("LLM_BACKEND", "ollama").lower() == "openrouter" and overrides.get(
+                "OPENROUTER_API_KEY"
+            ):
+                log_queue.put(
+                    (
+                        "launcher",
+                        f"LLM_BACKEND=openrouter ({overrides.get('OPENROUTER_MODEL', 'openrouter/free')}); skipping local Ollama wait.",
+                    )
+                )
+            else:
+                supervisor.start_service("ollama", env_cfg=overrides)
+                for _ in range(15):
+                    if is_port_open(OLLAMA_HOST, OLLAMA_PORT):
+                        break
+                    time.sleep(0.4)
 
             supervisor.start_service("backend", env_cfg=overrides)
             supervisor.start_service("frontend", env_cfg=overrides)
@@ -758,13 +796,19 @@ def launch_gui() -> None:
         2, "frontend", "3. WEB FRONTEND", FRONTEND_URL, ("Open", lambda: webbrowser.open(FRONTEND_URL))
     )
 
-    # --- Settings Strip ---
+    # --- Settings Strip (Row 1: Core Runtime + Row 2: OpenRouter Free Models API) ---
     cfg_frame = tk.Frame(
         root, bg=CARD, highlightbackground=CARD_BORDER, highlightthickness=1, padx=14, pady=10
     )
     cfg_frame.pack(fill="x", padx=20)
 
-    def add_field(parent, label, var, values=None, width=14):
+    cfg_row1 = tk.Frame(cfg_frame, bg=CARD)
+    cfg_row1.pack(fill="x")
+
+    cfg_row2 = tk.Frame(cfg_frame, bg=CARD)
+    cfg_row2.pack(fill="x", pady=(10, 0))
+
+    def add_field(parent, label, var, values=None, width=14, show=""):
         box = tk.Frame(parent, bg=CARD)
         box.pack(side="left", padx=(0, 14))
         tk.Label(box, text=label, bg=CARD, fg=MUTED, font=("Consolas", 8, "bold")).pack(anchor="w")
@@ -779,6 +823,7 @@ def launch_gui() -> None:
                 fg=TEXT,
                 insertbackground=TEXT,
                 relief="flat",
+                show=show,
             )
         widget.pack(pady=(2, 0))
         return widget
@@ -792,13 +837,21 @@ def launch_gui() -> None:
         "mistral:7b",
         "phi4-mini",
     ]
-    model_combo = add_field(cfg_frame, "OLLAMA MODEL", model_var, default_model_presets, width=18)
-    add_field(cfg_frame, "LLM BACKEND", llm_var, ["ollama", "openrouter"], width=10)
-    add_field(cfg_frame, "TTS ENGINE", tts_var, ["phonon", "sapi"], width=10)
-    add_field(cfg_frame, "COACH (MIN)", coach_min_var, width=6)
+    openrouter_free_presets = [
+        "openrouter/free",
+        "meta-llama/llama-3.3-70b-instruct:free",
+        "google/gemma-3-27b-it:free",
+        "mistralai/mistral-small-3.1-24b-instruct:free",
+        "qwen/qwen3-coder:free",
+        "deepseek/deepseek-r1-0528:free",
+    ]
+    model_combo = add_field(cfg_row1, "OLLAMA MODEL", model_var, default_model_presets, width=18)
+    add_field(cfg_row1, "LLM BACKEND", llm_var, ["ollama", "openrouter"], width=10)
+    add_field(cfg_row1, "TTS ENGINE", tts_var, ["phonon", "sapi"], width=10)
+    add_field(cfg_row1, "COACH (MIN)", coach_min_var, width=6)
 
     tk.Checkbutton(
-        cfg_frame,
+        cfg_row1,
         text="Auto-open browser",
         variable=auto_open_var,
         bg=CARD,
@@ -809,9 +862,9 @@ def launch_gui() -> None:
         font=("Segoe UI", 9),
     ).pack(side="left", padx=(4, 10))
 
-    make_btn(cfg_frame, "Save .env", save_config, bg_color="#262626", padx=10).pack(side="right", padx=4)
+    make_btn(cfg_row1, "Save .env", save_config, bg_color="#262626", padx=10).pack(side="right", padx=4)
     make_btn(
-        cfg_frame,
+        cfg_row1,
         "Run Tests",
         lambda: threading.Thread(
             target=lambda: _run_pytest_into_logs(),
@@ -821,6 +874,90 @@ def launch_gui() -> None:
         fg_color=CYAN,
         padx=10,
     ).pack(side="right", padx=4)
+
+    # Row 2: OpenRouter API Key + Free Model picker
+    or_key_entry = add_field(
+        cfg_row2, "OPENROUTER API KEY (FREE MODELS)", openrouter_key_var, width=32, show="•"
+    )
+
+    def toggle_or_key_visibility() -> None:
+        showing = not show_or_key_var.get()
+        show_or_key_var.set(showing)
+        or_key_entry.configure(show="" if showing else "•")
+        toggle_key_btn.configure(text="Hide" if showing else "Show")
+
+    def use_openrouter_now() -> None:
+        if not openrouter_key_var.get().strip():
+            messagebox.showwarning(
+                "Missing OpenRouter API Key",
+                "Paste your OpenRouter API key (sk-or-v1-...) first, or click 'Get Free Key' to create one.",
+            )
+            return
+        llm_var.set("openrouter")
+        save_config()
+        log_queue.put(
+            (
+                "launcher",
+                f"[openrouter] switched LLM_BACKEND=openrouter ({openrouter_model_var.get().strip() or 'openrouter/free'}). Restart backend to apply.",
+            )
+        )
+
+    def clear_openrouter_key() -> None:
+        openrouter_key_var.set("")
+        if llm_var.get().strip().lower() == "openrouter":
+            llm_var.set("ollama")
+        save_config()
+        log_queue.put(("launcher", "[openrouter] cleared API key and switched LLM_BACKEND=ollama."))
+
+    toggle_key_btn = make_btn(cfg_row2, "Show", toggle_or_key_visibility, bg_color="#1E1E1E", padx=8)
+    toggle_key_btn.pack(side="left", padx=(0, 12), pady=(12, 0))
+
+    or_model_combo = add_field(
+        cfg_row2, "OPENROUTER FREE MODEL", openrouter_model_var, openrouter_free_presets, width=30
+    )
+
+    def _refresh_openrouter_models_async() -> None:
+        def _fetch() -> None:
+            try:
+                from agent.openrouter import list_openrouter_free_models
+
+                res = list_openrouter_free_models(
+                    api_key=openrouter_key_var.get().strip() or None,
+                    force_refresh=True,
+                )
+                ids = [m["id"] for m in (res.get("models") or []) if m.get("id")]
+                if ids:
+                    merged = list(dict.fromkeys([*ids, *openrouter_free_presets]))
+                    with contextlib.suppress(Exception):
+                        root.after(0, lambda: or_model_combo.configure(values=merged))
+                    log_queue.put(
+                        (
+                            "launcher",
+                            f"[openrouter] loaded {len(ids)} free models ({res.get('source', 'live')}).",
+                        )
+                    )
+            except Exception as exc:
+                log_queue.put(("launcher", f"[openrouter] model refresh failed: {exc}"))
+
+        threading.Thread(target=_fetch, daemon=True).start()
+
+    make_btn(
+        cfg_row2,
+        "Get Free Key",
+        lambda: webbrowser.open("https://openrouter.ai/keys"),
+        bg_color="#1E1E1E",
+        fg_color=CYAN,
+        padx=8,
+    ).pack(side="right", padx=4, pady=(12, 0))
+    make_btn(cfg_row2, "Clear Key", clear_openrouter_key, bg_color="#1E1E1E", fg_color=MUTED, padx=8).pack(
+        side="right", padx=4, pady=(12, 0)
+    )
+    make_btn(cfg_row2, "Refresh Models", _refresh_openrouter_models_async, bg_color="#1E1E1E", padx=8).pack(
+        side="right", padx=4, pady=(12, 0)
+    )
+    make_btn(
+        cfg_row2, "Use OpenRouter", use_openrouter_now, bg_color=ACCENT, fg_color="#111111", padx=10
+    ).pack(side="right", padx=4, pady=(12, 0))
 
     def _run_pytest_into_logs() -> None:
         py = resolve_python_executable(BASE_DIR)
@@ -995,8 +1132,13 @@ def launch_gui() -> None:
                             find_port_owner_pid(BACKEND_PORT) if st in ("running", "external") else None
                         )
                         h = info.get("health") or {}
+                        llm_tag = (
+                            f"openrouter:{h.get('model')}"
+                            if h.get("llm_backend") == "openrouter"
+                            else f"DB {'OK' if h.get('db_connected') else '—'}"
+                        )
                         meta_txt = (
-                            f"PID: {pid or 'external'} · DB {'OK' if h.get('db_connected') else '—'}"
+                            f"PID: {pid or 'external'} · {llm_tag}"
                             if st in ("running", "external")
                             else f"PID: {pid or '—'}"
                         )
