@@ -313,7 +313,7 @@ def test_universal_ollama_model_adapts_when_tools_and_think_unsupported(monkeypa
 
     monkeypatch.setattr(urllib.request, "urlopen", mock_urlopen)
     res = run_agent_loop(
-        prompt="Explain binary search",
+        prompt="What tasks do I have pending?",
         chat_id="default",
         history=[],
         memories=[],

@@ -212,13 +212,9 @@ def test_openrouter_chat_stream_assembles_tokens_and_tool_calls():
             pass
 
     class _FakeSession:
+        closed = False
+
         def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
             pass
 
         def post(self, *args, **kwargs):
@@ -226,7 +222,7 @@ def test_openrouter_chat_stream_assembles_tokens_and_tool_calls():
 
     async def _collect():
         chunks = []
-        with patch("aiohttp.ClientSession", _FakeSession):
+        with patch("agent.openrouter._get_openrouter_http_session", return_value=_FakeSession()):
             async for ch in openrouter_chat_stream(
                 [{"role": "user", "content": "list tasks"}],
                 api_key="sk-or-v1-test",
@@ -243,6 +239,52 @@ def test_openrouter_chat_stream_assembles_tokens_and_tool_calls():
     assert tool_chunks[0][0]["function"] == {"name": "list_tasks", "arguments": {"status": "pending"}}
     assert chunks[-1]["done"] is True
     assert chunks[-1]["eval_count"] == 8
+
+
+def test_openrouter_circuit_breaker_skips_dead_404_model_on_subsequent_calls():
+    """After a specific :free slug returns 404, subsequent calls go directly to openrouter/free."""
+    from agent.openrouter import clear_failed_models_cache
+
+    clear_failed_models_cache()
+    requested_models: list[str] = []
+
+    class _FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def read(self):
+            return json.dumps(
+                {"model": "openrouter/free", "choices": [{"message": {"role": "assistant", "content": "OK"}}]}
+            ).encode("utf-8")
+
+    def _fake_urlopen(req, timeout=60.0):
+        model = json.loads(req.data.decode("utf-8"))["model"]
+        requested_models.append(model)
+        if model == "dead/model:free":
+            err_body = io.BytesIO(b'{"error": {"message": "No endpoints found"}}')
+            raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, err_body)
+        return _FakeResp()
+
+    try:
+        with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+            r1 = openrouter_chat_request(
+                [{"role": "user", "content": "hi"}], "sk-or-v1-test", "dead/model:free"
+            )
+            assert r1["message"]["content"] == "OK"
+            # Turn 1 tried dead/model:free then fell back to openrouter/free
+            assert requested_models == ["dead/model:free", "openrouter/free"]
+
+            # Turn 2 skips dead/model:free immediately -> straight to openrouter/free
+            r2 = openrouter_chat_request(
+                [{"role": "user", "content": "hi again"}], "sk-or-v1-test", "dead/model:free"
+            )
+            assert r2["message"]["content"] == "OK"
+            assert requested_models == ["dead/model:free", "openrouter/free", "openrouter/free"]
+    finally:
+        clear_failed_models_cache()
 
 
 def test_list_openrouter_free_models_filters_only_zero_cost_models():

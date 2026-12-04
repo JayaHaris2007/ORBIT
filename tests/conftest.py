@@ -53,6 +53,13 @@ def isolate_app_environment(temp_db, monkeypatch):
 
     monkeypatch.setattr(profile_and_nav, "_last_morning_brief_date", None)
 
+    # Isolate unit tests from live .env OpenRouter credentials so tests never hit external APIs
+    monkeypatch.setenv("LLM_BACKEND", "ollama")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    from agent.openrouter import clear_failed_models_cache
+
+    clear_failed_models_cache()
+
     # Reset Ollama readiness cache and frontend presence between tests so state never leaks
     monkeypatch.setattr(app, "_ollama_ready", False)
     app.mark_frontend_inactive()

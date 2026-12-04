@@ -297,3 +297,139 @@ def test_ui_actions_in_ws_and_chat_payload(monkeypatch):
     assert res_chat.status_code == 200
     data_chat = res_chat.json()
     assert len(data_chat["ui_actions"]) == 2
+
+
+def test_dynamic_tool_pruning_cuts_tool_schemas_by_intent():
+    from agent.loop import select_tools_for_prompt
+
+    # Pure opinion / general chat -> 0 tools
+    assert select_tools_for_prompt("what do you think of elon musk") == []
+    assert select_tools_for_prompt("explain binary search in python") == []
+
+    # Live web / trend query -> web_search only (1 tool instead of 41)
+    web_tools = select_tools_for_prompt("check for any resent updates in AI trend")
+    assert [t["function"]["name"] for t in web_tools] == ["web_search"]
+
+    # Task query -> only task tools
+    task_tools = select_tools_for_prompt("add a high priority task to review PRs")
+    task_names = {t["function"]["name"] for t in task_tools}
+    assert "create_task" in task_names
+    assert len(task_names) <= 6
+    assert "sync_obsidian_notes" not in task_names
+
+
+def test_web_search_round_disables_tools_for_fast_synthesis_and_rescues_on_empty(dummy_deps):
+    confirm_mgr = ConfirmationManager()
+    dummy_deps.web_search = MagicMock(
+        return_value=[
+            {
+                "title": "AI Breakthrough 2026",
+                "domain": "technews.example",
+                "content": "Major new open-weights models launched this week.",
+                "url": "https://technews.example/ai-2026",
+            }
+        ]
+    )
+
+    sent_payloads: list[dict] = []
+
+    def _fake_urlopen(req, timeout=60.0):
+        payload = json.loads(req.data.decode("utf-8"))
+        sent_payloads.append(payload)
+        if len(sent_payloads) == 1:
+            return _fake_http_response(
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_ws_1",
+                                "function": {
+                                    "name": "web_search",
+                                    "arguments": {"query": "AI trends December 2026"},
+                                },
+                            }
+                        ],
+                    }
+                }
+            )
+        return _fake_http_response(
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": "Here are the top AI trends: major open-weights models launched this week.",
+                }
+            }
+        )
+
+    with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+        result = run_agent_loop(
+            prompt="check for any resent updates in AI trend",
+            chat_id="test-chat",
+            history=[],
+            memories=[],
+            channel="web",
+            deps=dummy_deps,
+            confirm_mgr=confirm_mgr,
+        )
+
+    assert "top AI trends" in result.reply
+    assert len(sent_payloads) == 2
+    # Round 1 sent only web_search (1 tool, not 41)
+    assert [t["function"]["name"] for t in sent_payloads[0]["tools"]] == ["web_search"]
+    # Round 2 omitted tools completely so synthesis is forced and fast
+    assert "tools" not in sent_payloads[1]
+    # Synthesis round bumped max_tokens to >= 768 for web chat
+    assert sent_payloads[1]["options"]["num_predict"] >= 768
+    dummy_deps.web_search.assert_called_once()
+
+
+def test_web_search_rescue_formats_sources_when_model_returns_empty(dummy_deps):
+    confirm_mgr = ConfirmationManager()
+    dummy_deps.web_search = MagicMock(
+        return_value=[
+            {
+                "title": "Latest AI Model Updates",
+                "domain": "ai.example",
+                "content": "Fast local and cloud agents see big improvements.",
+                "url": "https://ai.example/updates",
+            }
+        ]
+    )
+
+    mock_urlopen = MagicMock(
+        side_effect=[
+            _fake_http_response(
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_1",
+                                "function": {"name": "web_search", "arguments": {"query": "AI news 2026"}},
+                            }
+                        ],
+                    }
+                }
+            ),
+            # Simulate model returning empty content on synthesis
+            _fake_http_response({"message": {"role": "assistant", "content": ""}}),
+        ]
+    )
+
+    with patch("urllib.request.urlopen", mock_urlopen):
+        result = run_agent_loop(
+            prompt="check for any resent updates in AI trend",
+            chat_id="test-chat",
+            history=[],
+            memories=[],
+            channel="web",
+            deps=dummy_deps,
+            confirm_mgr=confirm_mgr,
+        )
+
+    assert "Latest AI Model Updates" in result.reply
+    assert "https://ai.example/updates" in result.reply
+    assert "I couldn't finish" not in result.reply

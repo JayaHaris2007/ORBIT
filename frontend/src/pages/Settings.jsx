@@ -18,7 +18,6 @@ import {
 const FALLBACK_OPENROUTER_FREE_MODELS = [
     { id: 'openrouter/free', name: 'OpenRouter Free Auto-Router (Recommended)', supports_tools: true },
     { id: 'meta-llama/llama-3.3-70b-instruct:free', name: 'Meta: Llama 3.3 70B Instruct (free)', supports_tools: true },
-    { id: 'google/gemma-3-27b-it:free', name: 'Google: Gemma 3 27B IT (free)', supports_tools: true },
     { id: 'mistralai/mistral-small-3.1-24b-instruct:free', name: 'Mistral: Small 3.1 24B Instruct (free)', supports_tools: true },
     { id: 'qwen/qwen3-coder:free', name: 'Qwen: Qwen3 Coder (free)', supports_tools: true },
     { id: 'deepseek/deepseek-r1-0528:free', name: 'DeepSeek: R1 0528 (free)', supports_tools: false },

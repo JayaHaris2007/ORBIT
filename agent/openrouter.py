@@ -9,10 +9,12 @@ retries, automatic fallback to `openrouter/free`, and live free-model discovery.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import json
 import logging
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -32,6 +34,64 @@ DEFAULT_OPENROUTER_MODEL = "openrouter/free"
 FALLBACK_OPENROUTER_MODELS = ("openrouter/free",)
 TRANSIENT_HTTP_STATUSES = {429, 500, 502, 503, 504}
 
+# Circuit breaker for dead (404) or rate-limited (429) free model slugs so subsequent
+# rounds and turns route directly to `openrouter/free` with zero wasted latency.
+_FAILED_MODEL_TTL_SECONDS = 300.0
+_failed_models_lock = threading.Lock()
+_failed_models: dict[str, float] = {}
+
+# Loop-scoped persistent aiohttp sessions for OpenRouter streaming (avoids TLS handshake per round)
+_OPENROUTER_HTTP_SESSIONS: dict[asyncio.AbstractEventLoop, aiohttp.ClientSession] = {}
+
+
+def _get_openrouter_http_session() -> aiohttp.ClientSession:
+    loop = asyncio.get_running_loop()
+    sess = _OPENROUTER_HTTP_SESSIONS.get(loop)
+    if sess is None or sess.closed:
+        sess = aiohttp.ClientSession()
+        _OPENROUTER_HTTP_SESSIONS[loop] = sess
+    return sess
+
+
+async def close_openrouter_sessions() -> None:
+    """Close persistent OpenRouter aiohttp sessions across event loops."""
+    sessions = list(_OPENROUTER_HTTP_SESSIONS.values())
+    _OPENROUTER_HTTP_SESSIONS.clear()
+    for sess in sessions:
+        if not sess.closed:
+            with contextlib.suppress(Exception):
+                await sess.close()
+
+
+def _mark_model_failed(model_id: str) -> None:
+    clean = (model_id or "").strip()
+    if not clean or clean == DEFAULT_OPENROUTER_MODEL:
+        return
+    with _failed_models_lock:
+        _failed_models[clean] = time.monotonic() + _FAILED_MODEL_TTL_SECONDS
+
+
+def _is_model_temporarily_failed(model_id: str) -> bool:
+    clean = (model_id or "").strip()
+    if not clean or clean == DEFAULT_OPENROUTER_MODEL:
+        return False
+    now = time.monotonic()
+    with _failed_models_lock:
+        until = _failed_models.get(clean)
+        if until is None:
+            return False
+        if now >= until:
+            _failed_models.pop(clean, None)
+            return False
+        return True
+
+
+def clear_failed_models_cache() -> None:
+    """Reset the OpenRouter dead-model circuit breaker (useful in tests or after manual refresh)."""
+    with _failed_models_lock:
+        _failed_models.clear()
+
+
 CURATED_FREE_MODELS: tuple[dict[str, Any], ...] = (
     {
         "id": "openrouter/free",
@@ -43,13 +103,6 @@ CURATED_FREE_MODELS: tuple[dict[str, Any], ...] = (
     {
         "id": "meta-llama/llama-3.3-70b-instruct:free",
         "name": "Meta: Llama 3.3 70B Instruct (free)",
-        "context_length": 131072,
-        "supports_tools": True,
-        "is_free": True,
-    },
-    {
-        "id": "google/gemma-3-27b-it:free",
-        "name": "Google: Gemma 3 27B IT (free)",
         "context_length": 131072,
         "supports_tools": True,
         "is_free": True,
@@ -357,10 +410,16 @@ def _format_openrouter_error(status: int, body: str) -> str:
 
 def _candidate_models(primary_model: str) -> list[str]:
     primary = (primary_model or DEFAULT_OPENROUTER_MODEL).strip() or DEFAULT_OPENROUTER_MODEL
-    models = [primary]
+    models: list[str] = []
+    if not _is_model_temporarily_failed(primary):
+        models.append(primary)
+    else:
+        log.debug("Skipping recently unavailable OpenRouter model %s; routing to fallback.", primary)
     for fb in FALLBACK_OPENROUTER_MODELS:
         if fb not in models:
             models.append(fb)
+    if not models:
+        models.append(primary)
     return models
 
 
@@ -420,6 +479,8 @@ def openrouter_chat_request(
                     time.sleep(0.8)
                     continue
                 if exc.code in (*TRANSIENT_HTTP_STATUSES, 404) and idx + 1 < len(candidates_list):
+                    if exc.code in (404, 429):
+                        _mark_model_failed(candidate_model)
                     log.warning(
                         "OpenRouter %s failed (%d); falling back to %s",
                         candidate_model,
@@ -478,130 +539,130 @@ async def openrouter_chat_stream(
     completed = False
 
     try:
-        async with aiohttp.ClientSession(timeout=client_timeout) as session:
-            for idx, candidate_model in enumerate(candidates_list):
-                use_tools = tools
-                should_fallback_model = False
+        session = _get_openrouter_http_session()
+        for idx, candidate_model in enumerate(candidates_list):
+            use_tools = tools
+            should_fallback_model = False
 
-                for attempt in range(2):
-                    payload = _build_openrouter_payload(
-                        messages,
-                        model=candidate_model,
-                        tools=use_tools,
-                        max_tokens=max_tokens,
-                        stream=True,
-                    )
-                    async with session.post(OPENROUTER_API_URL, json=payload, headers=headers) as resp:
-                        if resp.status >= 400:
-                            body = await resp.text()
-                            last_error = RuntimeError(_format_openrouter_error(resp.status, body))
-                            if use_tools and _is_tools_unsupported_error(resp.status, body):
-                                log.info(
-                                    "OpenRouter stream model %s does not support tools; retrying without tools.",
-                                    candidate_model,
-                                )
-                                use_tools = None
-                                continue
-                            if resp.status in TRANSIENT_HTTP_STATUSES and attempt == 0:
-                                log.warning(
-                                    "OpenRouter stream %s returned %d, retrying shortly...",
-                                    candidate_model,
-                                    resp.status,
-                                )
-                                await asyncio.sleep(0.8)
-                                continue
-                            if resp.status in (*TRANSIENT_HTTP_STATUSES, 404) and idx + 1 < len(
-                                candidates_list
-                            ):
-                                log.warning(
-                                    "OpenRouter stream %s failed (%d); falling back to %s",
-                                    candidate_model,
-                                    resp.status,
-                                    candidates_list[idx + 1],
-                                )
-                                should_fallback_model = True
+            for attempt in range(2):
+                payload = _build_openrouter_payload(
+                    messages,
+                    model=candidate_model,
+                    tools=use_tools,
+                    max_tokens=max_tokens,
+                    stream=True,
+                )
+                async with session.post(
+                    OPENROUTER_API_URL, json=payload, headers=headers, timeout=client_timeout
+                ) as resp:
+                    if resp.status >= 400:
+                        body = await resp.text()
+                        last_error = RuntimeError(_format_openrouter_error(resp.status, body))
+                        if use_tools and _is_tools_unsupported_error(resp.status, body):
+                            log.info(
+                                "OpenRouter stream model %s does not support tools; retrying without tools.",
+                                candidate_model,
+                            )
+                            use_tools = None
+                            continue
+                        if resp.status in TRANSIENT_HTTP_STATUSES and attempt == 0:
+                            log.warning(
+                                "OpenRouter stream %s returned %d, retrying shortly...",
+                                candidate_model,
+                                resp.status,
+                            )
+                            await asyncio.sleep(0.8)
+                            continue
+                        if resp.status in (*TRANSIENT_HTTP_STATUSES, 404) and idx + 1 < len(candidates_list):
+                            if resp.status in (404, 429):
+                                _mark_model_failed(candidate_model)
+                            log.warning(
+                                "OpenRouter stream %s failed (%d); falling back to %s",
+                                candidate_model,
+                                resp.status,
+                                candidates_list[idx + 1],
+                            )
+                            should_fallback_model = True
+                            break
+                        raise last_error
+
+                    # Accumulate incremental streamed tool call deltas by index
+                    accum_tool_calls: dict[int, dict[str, Any]] = {}
+
+                    while True:
+                        raw_line = await resp.content.readline()
+                        if not raw_line:
+                            break
+                        line = raw_line.decode("utf-8", errors="replace").strip()
+                        if not line or line.startswith(":") or not line.startswith("data:"):
+                            continue
+                        json_str = line[5:].strip()
+                        if not json_str or json_str == "[DONE]":
+                            if json_str == "[DONE]":
                                 break
-                            raise last_error
+                            continue
+                        try:
+                            chunk = json.loads(json_str)
+                        except json.JSONDecodeError:
+                            continue
 
-                        # Accumulate incremental streamed tool call deltas by index
-                        accum_tool_calls: dict[int, dict[str, Any]] = {}
+                        if "error" in chunk and not chunk.get("choices"):
+                            err_obj = chunk["error"]
+                            err_msg = err_obj.get("message") if isinstance(err_obj, dict) else str(err_obj)
+                            raise RuntimeError(f"OpenRouter stream error: {err_msg}")
 
-                        while True:
-                            raw_line = await resp.content.readline()
-                            if not raw_line:
-                                break
-                            line = raw_line.decode("utf-8", errors="replace").strip()
-                            if not line or line.startswith(":") or not line.startswith("data:"):
+                        if "usage" in chunk and isinstance(chunk["usage"], dict):
+                            last_usage = chunk["usage"]
+
+                        choices = chunk.get("choices") or []
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta") or {}
+
+                        content = delta.get("content")
+                        if content:
+                            yield {"message": {"content": str(content)}, "done": False}
+
+                        for tc_delta in delta.get("tool_calls") or []:
+                            if not isinstance(tc_delta, dict):
                                 continue
-                            json_str = line[5:].strip()
-                            if not json_str or json_str == "[DONE]":
-                                if json_str == "[DONE]":
-                                    break
+                            tc_idx = int(tc_delta.get("index", 0))
+                            slot = accum_tool_calls.setdefault(
+                                tc_idx, {"id": "", "name": "", "arguments": ""}
+                            )
+                            if tc_delta.get("id"):
+                                slot["id"] = str(tc_delta["id"])
+                            fn_delta = tc_delta.get("function") or {}
+                            if fn_delta.get("name"):
+                                slot["name"] += str(fn_delta["name"])
+                            if fn_delta.get("arguments"):
+                                slot["arguments"] += str(fn_delta["arguments"])
+
+                    if accum_tool_calls:
+                        finalized_calls: list[dict[str, Any]] = []
+                        for tc_idx in sorted(accum_tool_calls.keys()):
+                            slot = accum_tool_calls[tc_idx]
+                            if not slot["name"]:
                                 continue
-                            try:
-                                chunk = json.loads(json_str)
-                            except json.JSONDecodeError:
-                                continue
-
-                            if "error" in chunk and not chunk.get("choices"):
-                                err_obj = chunk["error"]
-                                err_msg = (
-                                    err_obj.get("message") if isinstance(err_obj, dict) else str(err_obj)
-                                )
-                                raise RuntimeError(f"OpenRouter stream error: {err_msg}")
-
-                            if "usage" in chunk and isinstance(chunk["usage"], dict):
-                                last_usage = chunk["usage"]
-
-                            choices = chunk.get("choices") or []
-                            if not choices:
-                                continue
-                            delta = choices[0].get("delta") or {}
-
-                            content = delta.get("content")
-                            if content:
-                                yield {"message": {"content": str(content)}, "done": False}
-
-                            for tc_delta in delta.get("tool_calls") or []:
-                                if not isinstance(tc_delta, dict):
-                                    continue
-                                tc_idx = int(tc_delta.get("index", 0))
-                                slot = accum_tool_calls.setdefault(
-                                    tc_idx, {"id": "", "name": "", "arguments": ""}
-                                )
-                                if tc_delta.get("id"):
-                                    slot["id"] = str(tc_delta["id"])
-                                fn_delta = tc_delta.get("function") or {}
-                                if fn_delta.get("name"):
-                                    slot["name"] += str(fn_delta["name"])
-                                if fn_delta.get("arguments"):
-                                    slot["arguments"] += str(fn_delta["arguments"])
-
-                        if accum_tool_calls:
-                            finalized_calls: list[dict[str, Any]] = []
-                            for tc_idx in sorted(accum_tool_calls.keys()):
-                                slot = accum_tool_calls[tc_idx]
-                                if not slot["name"]:
-                                    continue
-                                call_entry: dict[str, Any] = {
-                                    "function": {
-                                        "name": slot["name"],
-                                        "arguments": _parse_tool_arguments(slot["arguments"]),
-                                    }
+                            call_entry: dict[str, Any] = {
+                                "function": {
+                                    "name": slot["name"],
+                                    "arguments": _parse_tool_arguments(slot["arguments"]),
                                 }
-                                if slot["id"]:
-                                    call_entry["id"] = slot["id"]
-                                finalized_calls.append(call_entry)
-                            if finalized_calls:
-                                yield {"message": {"tool_calls": finalized_calls}, "done": False}
+                            }
+                            if slot["id"]:
+                                call_entry["id"] = slot["id"]
+                            finalized_calls.append(call_entry)
+                        if finalized_calls:
+                            yield {"message": {"tool_calls": finalized_calls}, "done": False}
 
-                        completed = True
-                        break
+                    completed = True
+                    break
 
-                if completed:
-                    break
-                if not should_fallback_model:
-                    break
+            if completed:
+                break
+            if not should_fallback_model:
+                break
 
         if not completed:
             raise last_error or RuntimeError("OpenRouter streaming request failed.")

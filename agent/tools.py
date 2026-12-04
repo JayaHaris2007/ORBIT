@@ -698,18 +698,24 @@ def _exec_web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     if not query:
         return {"status": "error", "message": "'query' is required."}
 
+    if ctx.has_called_web_search:
+        return {
+            "status": "skipped",
+            "message": "Web search already ran for this turn. Answer the user directly using the results already gathered.",
+        }
+
     ctx.has_called_web_search = True
 
     try:
         raw_results = ctx.deps.web_search(query, max_results=5)
         formatted = []
         for r in raw_results[:5]:
-            snippet = r.get("content") or ""
+            snippet = " ".join(str(r.get("content") or "").split())
             formatted.append(
                 {
                     "title": r.get("title", ""),
                     "domain": r.get("domain", ""),
-                    "snippet": snippet[:200],
+                    "snippet": snippet[:260],
                     "url": r.get("url", ""),
                 }
             )
