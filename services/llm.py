@@ -334,8 +334,7 @@ _PRODUCTIVITY_CUE_RE = re.compile(
     r"improve\w*|discipline|goals?|learn(?:ed|t|ing)?|stud(?:y|ied|ying)|topics?|course\w*|"
     r"skills?|practice\w*|problem\w*|interview\w*|exercise\w*|quiz|algorithm\w*|"
     r"main\s+page|dashboard|page|app|nothing|there|pending|"
-    r"completed|done|list|folder|code|coding|coded|file|files|cpp|dsa|roadmap\w*|"
-    r"obsidian|vault|learning\s+mode|study\s+mode|study\s+session|"
+    r"completed|done|list|cpp|dsa|roadmap\w*|"
     r"python|java|javascript|typescript|rust|sql|react)\b",
     re.IGNORECASE,
 )
@@ -407,26 +406,9 @@ def _productivity_context(prompt: str, history: list[dict[str, Any]] | None = No
     lines.extend(_app()._learning_digest())
     if _app().learning_schema.is_initialized():
         try:
-            from learning import code_rag, learning_mode, obsidian
-
-            lm_status = learning_mode.get_learning_mode_status()
-            if lm_status.get("active"):
-                touched = lm_status.get("touched_files") or []
-                lines.append(
-                    f"Learning Mode: ON (active for {lm_status.get('roadmap_name') or 'linked folders'}, "
-                    f"{lm_status.get('elapsed_minutes', 0)} min elapsed, {len(touched)} file(s) edited)."
-                )
-            rag_ctx = code_rag.build_rag_prompt_context(
-                prompt, embed=_app().memory_store.embed, limit=3, history=history
-            )
-            if rag_ctx:
-                lines.append(rag_ctx)
-            obs_hits = obsidian.search_obsidian_notes(prompt, limit=2)
-            if obs_hits:
-                obs_lines = ["Relevant notes from the user's Obsidian vault:"]
-                for hit in obs_hits:
-                    obs_lines.append(f"- [{hit['rel_path']} — {hit['heading']}]: {hit['content'][:320]}")
-                lines.append("\n".join(obs_lines))
+            level_ctx = _app().learning_progress.build_roadmap_level_context(prompt, history=history)
+            if level_ctx:
+                lines.append(level_ctx)
         except Exception:
             pass
     return "\n".join(lines)

@@ -116,7 +116,6 @@ from agent.openrouter import (  # noqa: F401
     set_request_openrouter_config,
 )
 from learning import classifier as learning_classifier  # noqa: F401
-from learning import code_rag as learning_code_rag  # noqa: F401
 from learning import nudges as learning_nudges  # noqa: F401
 from learning import progress as learning_progress
 from learning import roadmaps as learning_roadmaps  # noqa: F401

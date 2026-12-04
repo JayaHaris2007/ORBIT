@@ -804,10 +804,10 @@ def _handle_local_command(prompt: str, chat_id: str) -> tuple[str, str] | None:
             "local-scheduler",
         )
 
-    # Explicit learning queries (mentioning learn/study/roadmap/topic/lesson/code folder/obsidian/learning mode)
+    # Explicit learning queries (mentioning learn/study/roadmap/topic/lesson/module)
     # run BEFORE task/habit/generic completion fallbacks so nothing can hijack them.
     if re.search(
-        r"\b(?:learn\w*|stud(?:y|ying|ied)|roadmaps?|topics?|lessons?|modules?|concepts?|code\s+folder|coding\s+folder|practice\s+folder|learning\s+links?|learning\s+nudges?|obsidian|learning\s+mode|study\s+mode|study\s+session|(?:gen[ae]{1,2}r[ae]{1,2}t\w*|geanrat\w*|genrat\w*|sync|update|refresh|create|make)\s+(?:(?:my|the|all)\s+)?(?:obsidian\s+)?(?:study\s+)?notes?)\b",
+        r"\b(?:learn\w*|stud(?:y|ying|ied)|roadmaps?|topics?|lessons?|modules?|concepts?|learning\s+links?|learning\s+nudges?)\b",
         prompt,
         re.IGNORECASE,
     ):

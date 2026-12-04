@@ -71,11 +71,7 @@ TOOL_TURN_SYSTEM_PROMPT = (
     "tasks, daily habits, scheduled routines, active reminders, analytics, and next learning topics into a concrete, realistic plan "
     "(and if their task list is currently empty, suggest 3-5 concrete tasks tailored to their habits and next learning topics, offering to add them).\n"
     "8. For recurring day-and-time regimens (medical prescriptions like shampoo/tablets/lotions on specific weekdays & times, skincare, "
-    "workouts, or multi-step daily schedules), use create_routine / add_routine_step / list_routines / complete_routine_step instead of plain one-off reminders or daily-only habits.\n"
-    "9. For study sessions and Obsidian notes: use start_learning_mode when turning Learning Mode ON, and ONLY call stop_learning_mode "
-    "when the user explicitly asks to turn OFF, stop, or end Learning Mode — NEVER call stop_learning_mode when asked to generate notes. "
-    "When asked to generate, create, or update study notes for completed concepts, practiced code, or solved problems, ALWAYS call sync_obsidian_notes. "
-    "Use search_obsidian_notes to read/quiz from Obsidian notes, and add_obsidian_note to append personal takeaways safely to a topic note."
+    "workouts, or multi-step daily schedules), use create_routine / add_routine_step / list_routines / complete_routine_step instead of plain one-off reminders or daily-only habits."
 )
 
 _HTTP_SESSIONS: dict[asyncio.AbstractEventLoop, aiohttp.ClientSession] = {}
@@ -164,16 +160,6 @@ _TOOL_DOMAINS: dict[str, set[str]] = {
         "complete_learning_topic",
         "delete_learning_roadmap",
         "delete_learning_topic",
-        "link_learning_folder",
-        "sync_learning_folder",
-        "search_learning_code",
-    },
-    "obsidian": {
-        "start_learning_mode",
-        "stop_learning_mode",
-        "sync_obsidian_notes",
-        "search_obsidian_notes",
-        "add_obsidian_note",
     },
     "email": {"check_email"},
     "overview": {"get_overview", "get_analytics", "navigate", "control_ui"},
@@ -199,11 +185,9 @@ _READ_ONLY_TOOLS: set[str] = {
     "search_memory",
     "get_overview",
     "web_search",
-    "search_learning_code",
     "get_analytics",
     "check_email",
     "list_routines",
-    "search_obsidian_notes",
 }
 
 _DOMAIN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -258,15 +242,7 @@ _DOMAIN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "learning",
         re.compile(
             r"\b(?:learn(?:ing)?|roadmap|syllabus|curriculum|topic|sub-?topic|course|study|"
-            r"code\s+folder|code\s+rag|snippet|dsa|practice\s+problem|interview\s+question)\b",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "obsidian",
-        re.compile(
-            r"\b(?:obsidian|vault|study\s+notes?|learning\s+mode|generate\s+notes?|"
-            r"sync\s+notes?|quiz\s+me\s+from\s+notes?|takeaway)\b",
+            r"dsa|practice\s+problem|interview\s+question)\b",
             re.IGNORECASE,
         ),
     ),
@@ -301,7 +277,7 @@ def select_tools_for_prompt(
     prompt: str,
     history: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Select only the tool schemas relevant to the prompt (0-12 tools instead of all 41).
+    """Select only the tool schemas relevant to the prompt (0-12 tools instead of all 33).
 
     Cuts prompt-eval tokens by 60-97% for both OpenRouter free models and local Ollama.
     """
@@ -341,7 +317,7 @@ def select_tools_for_prompt(
         return [t.to_ollama_tool() for t in TOOLS if t.name in allowed_names]
 
     # Ambiguous or imperative prompt (e.g. "clean desk", "am I free tonight?"):
-    # send compact core tool set (~10 tools instead of 41)
+    # send compact core tool set (~10 tools instead of 33)
     return [t.to_ollama_tool() for t in TOOLS if t.name in _CORE_FALLBACK_TOOL_NAMES]
 
 
@@ -385,10 +361,6 @@ def _build_dynamic_system_prompt(
     if tool_names & _TOOL_DOMAINS["routines"]:
         rules.append(
             "For recurring day-and-time regimens (prescriptions, skincare, workouts, multi-step schedules), use routine tools rather than one-off reminders."
-        )
-    if tool_names & _TOOL_DOMAINS["obsidian"]:
-        rules.append(
-            "Use sync_obsidian_notes to generate/update study notes. Only call stop_learning_mode when explicitly asked to turn OFF Learning Mode."
         )
     if tool_names & _TOOL_DOMAINS["learning"]:
         rules.append(
@@ -833,19 +805,14 @@ def _build_initial_messages(
             if workspace_snap:
                 system_text += f"\n\nLive workspace snapshot:\n{workspace_snap}"
         else:
-            # Inject Hybrid Code RAG + exact roadmap Completed/Not-Yet-Learned context for code/learning/DSA turns
+            # Inject exact roadmap Completed/Not-Yet-Learned context for learning/DSA turns
             schema_init = getattr(deps, "learning_schema_initialized", None)
             if callable(schema_init) and schema_init():
-                from learning import code_rag
+                from learning import progress
 
-                rag_ctx = code_rag.build_rag_prompt_context(
-                    prompt,
-                    embed=getattr(deps.memory_store, "embed", None),
-                    limit=3,
-                    history=recent_history,
-                )
-                if rag_ctx:
-                    system_text += f"\n\n{rag_ctx}"
+                level_ctx = progress.build_roadmap_level_context(prompt, history=recent_history)
+                if level_ctx:
+                    system_text += f"\n\n{level_ctx}"
     except Exception:
         pass
 

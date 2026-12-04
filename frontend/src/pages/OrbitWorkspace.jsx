@@ -146,7 +146,6 @@ export default function OrbitWorkspace() {
     const [sectionReplyToast, setSectionReplyToast] = useState(null);
     const [liveOpen, setLiveOpen] = useState(false);
     const [liveTurns, setLiveTurns] = useState([]);
-    const [learningModeActive, setLearningModeActive] = useState(false);
 
     const lastNotificationId = useRef(0);
     const conversationEndRef = useRef(null);
@@ -726,27 +725,6 @@ export default function OrbitWorkspace() {
         };
     }, [toggleLiveMode]);
 
-    useEffect(() => {
-        if (!currentUser) return undefined;
-        let cancelled = false;
-        const fetchLearningMode = () => {
-            apiRequest('/api/learning/mode')
-                .then((res) => {
-                    if (!cancelled) setLearningModeActive(Boolean(res?.active));
-                })
-                .catch(() => {});
-        };
-        fetchLearningMode();
-        const onRefreshEvt = () => fetchLearningMode();
-        window.addEventListener('orbit:refresh', onRefreshEvt);
-        const timer = setInterval(fetchLearningMode, 30000);
-        return () => {
-            cancelled = true;
-            window.removeEventListener('orbit:refresh', onRefreshEvt);
-            clearInterval(timer);
-        };
-    }, [currentUser, revision]);
-
     const isHero = messages.length === 0 && !loading;
     const brainState = brain?.brainState || 'idle';
     const isFullLiveOverlay = liveOpen && !activeSection;
@@ -787,7 +765,6 @@ export default function OrbitWorkspace() {
                 chatId={chatId}
                 loading={loading}
                 online={online}
-                learningModeActive={learningModeActive}
             />
 
             <ChatHistoryDrawer
@@ -913,8 +890,6 @@ export default function OrbitWorkspace() {
                             onInterrupt={voiceSession.interrupt}
                             onRetry={() => voiceSession.startSession('live', chatId)}
                             onClose={stopLiveMode}
-                            learningModeActive={learningModeActive}
-                            onOpenLearning={() => openSection('learning')}
                         />
                     </Suspense>
                 )}

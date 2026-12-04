@@ -45,7 +45,7 @@ export const SECTION_META = {
         id: 'learning',
         code: '05',
         label: 'Learning',
-        subtitle: 'Roadmaps, topics & practice sync',
+        subtitle: 'Roadmaps, modules & topic progress',
         icon: GraduationCap,
         askPrompt: 'What should I study next based on my learning roadmaps?',
     },

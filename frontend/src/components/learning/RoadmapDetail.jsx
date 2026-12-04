@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { learningService } from '../../services/learningService';
@@ -21,14 +21,11 @@ const STATUS_STYLE = {
 
 /**
  * Calm, spacious centered pop-up for inspecting and updating a Learning Roadmap.
- * Clean 2-tab separation keeps the topic checklist distraction-free while preserving
- * full Local Code Folder & Hybrid RAG search in its own dedicated tab.
  */
 const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     const { revision } = useAppData();
     const { theme } = useTheme();
     const [detail, setDetail] = useState(roadmap);
-    const [tab, setTab] = useState('topics'); // 'topics' | 'folder'
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
@@ -41,32 +38,6 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     const [isAdding, setIsAdding] = useState(false);
     const [newName, setNewName] = useState('');
     const [collapsedModules, setCollapsedModules] = useState({});
-
-    // Code folder & Hybrid RAG state
-    const [insights, setInsights] = useState(null);
-    const [folderInput, setFolderInput] = useState('');
-    const [isManualPathOpen, setIsManualPathOpen] = useState(false);
-    const [pickingFolder, setPickingFolder] = useState(false);
-    const [syncingFolder, setSyncingFolder] = useState(false);
-    const [showFiles, setShowFiles] = useState(false);
-    const [ragQuery, setRagQuery] = useState('');
-    const [ragResults, setRagResults] = useState([]);
-    const [ragSearching, setRagSearching] = useState(false);
-    const [ragSearched, setRagSearched] = useState(false);
-    const [obsidianInfo, setObsidianInfo] = useState(null);
-    const [syncingObsidian, setSyncingObsidian] = useState(false);
-
-    const loadInsights = useCallback(async (id) => {
-        try {
-            const data = await learningService.getCodeInsights(id);
-            setInsights(data);
-            if (data?.folder?.folder_path) {
-                setFolderInput(data.folder.folder_path);
-            }
-        } catch {
-            // Optional when backend is offline / mock
-        }
-    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -83,21 +54,6 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                     setLoading(false);
                 }
             });
-        learningService.getCodeInsights(roadmap.id)
-            .then((data) => {
-                if (!cancelled) {
-                    setInsights(data);
-                    if (data?.folder?.folder_path) {
-                        setFolderInput(data.folder.folder_path);
-                    }
-                }
-            })
-            .catch(() => {});
-        learningService.getObsidianStatus(roadmap.id)
-            .then((data) => {
-                if (!cancelled) setObsidianInfo(data);
-            })
-            .catch(() => {});
         return () => { cancelled = true; };
     }, [roadmap.id, revision]);
 
@@ -115,7 +71,6 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
     const reload = async () => {
         const data = await learningService.getRoadmap(roadmap.id);
         setDetail(data);
-        await loadInsights(roadmap.id);
         onChanged?.();
     };
 
@@ -194,142 +149,9 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
         }
     };
 
-    const handleBrowseFolder = async () => {
-        if (pickingFolder || syncingFolder) return;
-        setPickingFolder(true);
-        setError('');
-        try {
-            const currentPath = insights?.folder?.folder_path || folderInput.trim() || null;
-            const picked = await learningService.pickFolder(currentPath);
-            if (picked?.cancelled || !picked?.folder_path) return;
-            setFolderInput(picked.folder_path);
-            setSyncingFolder(true);
-            await learningService.linkFolder(detail.id, picked.folder_path, true);
-            setIsManualPathOpen(false);
-            await reload();
-        } catch (pickError) {
-            setError(pickError.message || 'Could not select folder.');
-        } finally {
-            setPickingFolder(false);
-            setSyncingFolder(false);
-        }
-    };
-
-    const handleLinkFolder = async (e) => {
-        e.preventDefault();
-        const cleaned = folderInput.trim();
-        if (!cleaned || syncingFolder) return;
-        setSyncingFolder(true);
-        setError('');
-        try {
-            await learningService.linkFolder(detail.id, cleaned, true);
-            setIsManualPathOpen(false);
-            await reload();
-        } catch (linkError) {
-            setError(linkError.message || 'Could not link folder.');
-        } finally {
-            setSyncingFolder(false);
-        }
-    };
-
-    const handleSyncFolder = async () => {
-        if (syncingFolder) return;
-        setSyncingFolder(true);
-        setError('');
-        try {
-            await learningService.syncFolder(detail.id);
-            await reload();
-        } catch (syncError) {
-            setError(syncError.message || 'Could not sync folder.');
-        } finally {
-            setSyncingFolder(false);
-        }
-    };
-
-    const handleOpenInExplorer = async () => {
-        try {
-            await learningService.openFolderInExplorer(detail.id);
-        } catch (openErr) {
-            setError(openErr.message || 'Could not open folder.');
-        }
-    };
-
-    const handleUnlinkFolder = async () => {
-        if (syncingFolder) return;
-        setSyncingFolder(true);
-        setError('');
-        try {
-            await learningService.unlinkFolder(detail.id);
-            setFolderInput('');
-            setIsManualPathOpen(false);
-            setRagResults([]);
-            setRagSearched(false);
-            await reload();
-        } catch (unlinkError) {
-            setError(unlinkError.message || 'Could not unlink folder.');
-        } finally {
-            setSyncingFolder(false);
-        }
-    };
-
-    const handleResolveSuggestion = async (suggestionId, state) => {
-        setBusy(true);
-        setError('');
-        try {
-            await learningService.updateCodeSuggestion(suggestionId, state);
-            await reload();
-        } catch (resolveErr) {
-            setError(resolveErr.message);
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const handleRagSearch = async (e) => {
-        e.preventDefault();
-        const q = ragQuery.trim();
-        if (!q || ragSearching) return;
-        setRagSearching(true);
-        setRagSearched(true);
-        setError('');
-        try {
-            const hits = await learningService.searchCodeRag(q, detail.id, 4);
-            setRagResults(hits);
-        } catch (searchErr) {
-            setError(searchErr.message || 'Code search failed.');
-        } finally {
-            setRagSearching(false);
-        }
-    };
-
-    const handleSyncObsidianForRoadmap = async () => {
-        if (syncingObsidian) return;
-        setSyncingObsidian(true);
-        setError('');
-        try {
-            await learningService.syncObsidian({ roadmapId: detail.id, force: false, useAi: true });
-            const refreshed = await learningService.getObsidianStatus(detail.id);
-            setObsidianInfo(refreshed);
-            onChanged?.();
-        } catch (obsErr) {
-            setError(obsErr.message || 'Could not generate Obsidian notes.');
-        } finally {
-            setSyncingObsidian(false);
-        }
-    };
-
-    const handleOpenObsidianNote = async (relNotePath = null) => {
-        try {
-            await learningService.openInObsidian(relNotePath);
-        } catch (obsErr) {
-            setError(obsErr.message || 'Could not open Obsidian.');
-        }
-    };
-
     const topics = detail.topics ?? [];
     const completed = topics.filter((t) => t.status === 'completed').length;
     const percent = topics.length ? Math.round((completed / topics.length) * 100) : 0;
-    const pendingSuggestionsCount = insights?.pending_suggestions?.length ?? 0;
 
     // Group topics by module when any topic belongs to a module/section
     const hasModules = topics.some((t) => (t.module || '').trim().length > 0);
@@ -483,35 +305,6 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                                 Close ×
                             </button>
                         </div>
-
-                        {/* Clean 2-Tab Switcher */}
-                        <div className="mt-4 flex items-center gap-4 font-mono text-xs">
-                            <button
-                                type="button"
-                                onClick={() => setTab('topics')}
-                                className={`border-b pb-1.5 transition-colors ${
-                                    tab === 'topics'
-                                        ? 'border-[#D95D24] text-[#F2EFE9]'
-                                        : 'border-transparent text-[#7D756C] hover:text-[#F2EFE9]'
-                                }`}
-                            >
-                                Topics ({topics.length})
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setTab('folder')}
-                                className={`border-b pb-1.5 transition-colors ${
-                                    tab === 'folder'
-                                        ? 'border-[#D95D24] text-[#F2EFE9]'
-                                        : 'border-transparent text-[#7D756C] hover:text-[#F2EFE9]'
-                                }`}
-                            >
-                                Code Folder
-                                {pendingSuggestionsCount > 0 && (
-                                    <span className="ml-1.5 text-[#D95D24]">({pendingSuggestionsCount})</span>
-                                )}
-                            </button>
-                        </div>
                     </div>
 
                     {/* Body */}
@@ -522,323 +315,104 @@ const RoadmapDetail = ({ roadmap, onClose, onChanged }) => {
                             </div>
                         )}
 
-                        {tab === 'topics' ? (
-                            <div className="space-y-3">
-                                {loading ? (
-                                    <p className="py-12 text-center font-mono text-xs text-[#7D756C]">
-                                        Loading topics…
+                        <div className="space-y-3">
+                            {loading ? (
+                                <p className="py-12 text-center font-mono text-xs text-[#7D756C]">
+                                    Loading topics…
+                                </p>
+                            ) : topics.length === 0 ? (
+                                <div className="py-12 text-center">
+                                    <p className="text-sm text-[#8E867D]">No topics in this roadmap yet.</p>
+                                    <p className="mt-1 text-xs text-[#5C564F]">
+                                        Add one below to start tracking your progress.
                                     </p>
-                                ) : topics.length === 0 ? (
-                                    <div className="py-12 text-center">
-                                        <p className="text-sm text-[#8E867D]">No topics in this roadmap yet.</p>
-                                        <p className="mt-1 text-xs text-[#5C564F]">
-                                            Add one below to start tracking your progress.
-                                        </p>
-                                    </div>
-                                ) : hasModules ? (
-                                    <div className="space-y-3">
-                                        {moduleGroups.map((group) => {
-                                            const modDone = group.topics.filter((t) => t.status === 'completed').length;
-                                            const isCollapsed = Boolean(collapsedModules[group.name]);
-                                            return (
-                                                <div
-                                                    key={group.name}
-                                                    className="border border-[#F2EFE9]/12 bg-[#060606]"
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => toggleModule(group.name)}
-                                                        className="flex w-full items-center justify-between gap-3 border-b border-[#F2EFE9]/10 bg-[#0D0C0B] px-4 py-2.5 text-left transition-colors hover:bg-[#141210]"
-                                                    >
-                                                        <div className="flex min-w-0 items-center gap-2.5">
-                                                            <span className="font-mono text-[10px] text-[#D95D24]">
-                                                                {isCollapsed ? '▸' : '▾'}
-                                                            </span>
-                                                            <span className="truncate font-mono text-xs font-semibold tracking-wide text-[#F2EFE9]">
-                                                                {group.name}
-                                                            </span>
-                                                        </div>
-                                                        <span className="shrink-0 font-mono text-[11px] text-[#8E867D]">
-                                                            {modDone}/{group.topics.length}
-                                                        </span>
-                                                    </button>
-                                                    {!isCollapsed && (
-                                                        <div className="divide-y divide-[#F2EFE9]/10">
-                                                            {group.topics.map(renderTopicRow)}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                ) : (
-                                    <div className="divide-y divide-[#F2EFE9]/10 border border-[#F2EFE9]/12 bg-[#060606]">
-                                        {topics.map(renderTopicRow)}
-                                    </div>
-                                )}
-                            </div>
-                        ) : (
-                            /* Dedicated Code Folder & Hybrid RAG Tab */
-                            <div className="space-y-5">
-                                {!insights?.folder ? (
-                                    <div className="border border-[#F2EFE9]/12 bg-[#060606] p-5 space-y-4">
-                                        <p className="text-sm leading-relaxed text-[#A8A096]">
-                                            Link a local practice folder so ORBIT can track your code files and let you search your snippets.
-                                        </p>
-                                        <div className="flex flex-wrap items-center gap-3">
-                                            <button
-                                                type="button"
-                                                onClick={handleBrowseFolder}
-                                                disabled={pickingFolder || syncingFolder}
-                                                className="border border-[#D95D24] bg-[#D95D24] px-4 py-2 font-mono text-xs font-semibold text-[#060606] hover:bg-[#E86B30] disabled:opacity-45"
+                                </div>
+                            ) : hasModules ? (
+                                <div className="space-y-3">
+                                    {moduleGroups.map((group) => {
+                                        const modDone = group.topics.filter((t) => t.status === 'completed').length;
+                                        const isCollapsed = Boolean(collapsedModules[group.name]);
+                                        return (
+                                            <div
+                                                key={group.name}
+                                                className="border border-[#F2EFE9]/12 bg-[#060606]"
                                             >
-                                                {pickingFolder ? 'Selecting…' : syncingFolder ? 'Syncing…' : 'Choose Folder'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => setIsManualPathOpen((v) => !v)}
-                                                className="font-mono text-xs text-[#8E867D] hover:text-[#F2EFE9]"
-                                            >
-                                                {isManualPathOpen ? 'Hide path input' : 'Enter path manually'}
-                                            </button>
-                                        </div>
-
-                                        {isManualPathOpen && (
-                                            <form onSubmit={handleLinkFolder} className="flex gap-2 pt-1">
-                                                <input
-                                                    type="text"
-                                                    value={folderInput}
-                                                    onChange={(e) => setFolderInput(e.target.value)}
-                                                    placeholder="C:\path\to\practice\folder"
-                                                    className="min-w-0 flex-1 border border-[#F2EFE9]/14 bg-[#0B0A09] px-3 py-2 font-mono text-xs text-[#F2EFE9] outline-none focus:border-[#D95D24]"
-                                                    autoFocus
-                                                />
                                                 <button
-                                                    type="submit"
-                                                    disabled={!folderInput.trim() || syncingFolder}
-                                                    className="border border-[#F2EFE9]/20 px-4 py-2 font-mono text-xs text-[#F2EFE9] hover:border-[#D95D24] disabled:opacity-40"
+                                                    type="button"
+                                                    onClick={() => toggleModule(group.name)}
+                                                    className="flex w-full items-center justify-between gap-3 border-b border-[#F2EFE9]/10 bg-[#0D0C0B] px-4 py-2.5 text-left transition-colors hover:bg-[#141210]"
                                                 >
-                                                    Link
-                                                </button>
-                                            </form>
-                                        )}
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="border border-[#F2EFE9]/12 bg-[#060606] p-4 space-y-3">
-                                            <div className="flex items-center justify-between gap-3">
-                                                <p className="truncate font-mono text-xs text-[#CFC9BF]" title={insights.folder.folder_path}>
-                                                    {insights.folder.folder_path}
-                                                </p>
-                                                <div className="flex shrink-0 items-center gap-2 font-mono text-[11px]">
-                                                    <button
-                                                        type="button"
-                                                        onClick={handleSyncFolder}
-                                                        disabled={syncingFolder}
-                                                        className="border border-[#D95D24]/60 px-2.5 py-1 text-[#E87D42] hover:bg-[#D95D24] hover:text-[#060606]"
-                                                    >
-                                                        {syncingFolder ? 'Syncing…' : 'Sync'}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={handleOpenInExplorer}
-                                                        className="text-[#8E867D] hover:text-[#F2EFE9]"
-                                                    >
-                                                        Open
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={handleUnlinkFolder}
-                                                        className="text-[#8E867D] hover:text-[#D95D24]"
-                                                    >
-                                                        Unlink
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex items-center gap-5 font-mono text-xs text-[#8E867D]">
-                                                <span><strong className="text-[#F2EFE9]">{insights.practiced_count ?? 0}</strong> coded</span>
-                                                <span><strong className="text-[#F2EFE9]">{insights.wip_count ?? 0}</strong> empty</span>
-                                                <span><strong className="text-[#D95D24]">{pendingSuggestionsCount}</strong> ready</span>
-                                            </div>
-
-                                            {insights.files?.length > 0 && (
-                                                <div>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setShowFiles((v) => !v)}
-                                                        className="font-mono text-[11px] text-[#7D756C] hover:text-[#F2EFE9]"
-                                                    >
-                                                        {showFiles ? '▾ Hide files' : `▸ View ${insights.files.length} indexed files`}
-                                                    </button>
-                                                    {showFiles && (
-                                                        <div className="mt-2 flex flex-wrap gap-1.5">
-                                                            {insights.files.map((f) => (
-                                                                <span
-                                                                    key={f.rel_path}
-                                                                    className="border border-[#F2EFE9]/12 bg-[#0B0A09] px-2 py-0.5 font-mono text-[10px] text-[#B5AEA4]"
-                                                                >
-                                                                    {f.rel_path}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
-
-                                            {obsidianInfo?.configured && obsidianInfo?.vault_exists && (
-                                                <div className="border-t border-[#F2EFE9]/10 pt-3">
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <span className="font-mono text-[11px] text-[#8E867D]">
-                                                            Obsidian notes ({(obsidianInfo.notes || []).length})
+                                                    <div className="flex min-w-0 items-center gap-2.5">
+                                                        <span className="font-mono text-[10px] text-[#D95D24]">
+                                                            {isCollapsed ? '▸' : '▾'}
                                                         </span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={handleSyncObsidianForRoadmap}
-                                                            disabled={syncingObsidian}
-                                                            className="border border-[#D95D24]/60 px-2.5 py-1 font-mono text-[10px] text-[#E87D42] hover:bg-[#D95D24] hover:text-[#060606] disabled:opacity-40"
-                                                        >
-                                                            {syncingObsidian ? 'Generating…' : 'Generate Obsidian Notes'}
-                                                        </button>
+                                                        <span className="truncate font-mono text-xs font-semibold tracking-wide text-[#F2EFE9]">
+                                                            {group.name}
+                                                        </span>
                                                     </div>
-                                                    {obsidianInfo.notes?.length > 0 && (
-                                                        <div className="mt-2 flex flex-wrap gap-1.5">
-                                                            {obsidianInfo.notes.map((n) => (
-                                                                <button
-                                                                    key={n.id}
-                                                                    type="button"
-                                                                    onClick={() => handleOpenObsidianNote(n.rel_note_path)}
-                                                                    className="border border-[#F2EFE9]/14 bg-[#0B0A09] px-2 py-0.5 font-mono text-[10px] text-[#CFC9BF] hover:border-[#D95D24] hover:text-[#F2EFE9]"
-                                                                >
-                                                                    {n.topic_name || '_Roadmap Index'} ↗
-                                                                </button>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        {pendingSuggestionsCount > 0 && (
-                                            <div className="space-y-2">
-                                                <p className="font-mono text-[11px] text-[#D95D24]">
-                                                    Detected completions
-                                                </p>
-                                                {insights.pending_suggestions.map((s) => (
-                                                    <div key={s.id} className="flex items-center justify-between gap-3 border border-[#D95D24]/40 bg-[#130C08] px-4 py-3">
-                                                        <div className="min-w-0">
-                                                            <p className="truncate text-sm text-[#F2EFE9]">{s.topic_name}</p>
-                                                            <p className="truncate text-xs text-[#8E867D]">{s.reason}</p>
-                                                        </div>
-                                                        <div className="flex shrink-0 gap-2 font-mono text-xs">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleResolveSuggestion(s.id, 'confirmed')}
-                                                                disabled={busy}
-                                                                className="border border-[#D95D24] bg-[#D95D24] px-2.5 py-1 font-semibold text-[#060606]"
-                                                            >
-                                                                Confirm
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleResolveSuggestion(s.id, 'dismissed')}
-                                                                disabled={busy}
-                                                                className="border border-[#F2EFE9]/16 px-2.5 py-1 text-[#8E867D] hover:text-[#F2EFE9]"
-                                                            >
-                                                                Skip
-                                                            </button>
-                                                        </div>
+                                                    <span className="shrink-0 font-mono text-[11px] text-[#8E867D]">
+                                                        {modDone}/{group.topics.length}
+                                                    </span>
+                                                </button>
+                                                {!isCollapsed && (
+                                                    <div className="divide-y divide-[#F2EFE9]/10">
+                                                        {group.topics.map(renderTopicRow)}
                                                     </div>
-                                                ))}
-                                            </div>
-                                        )}
-
-                                        {/* Code Search */}
-                                        <form onSubmit={handleRagSearch} className="flex gap-2">
-                                            <input
-                                                type="text"
-                                                value={ragQuery}
-                                                onChange={(e) => setRagQuery(e.target.value)}
-                                                placeholder="Search inside your practice code…"
-                                                className="min-w-0 flex-1 border border-[#F2EFE9]/14 bg-[#060606] px-3.5 py-2 font-mono text-xs text-[#F2EFE9] outline-none focus:border-[#D95D24]"
-                                            />
-                                            <button
-                                                type="submit"
-                                                disabled={!ragQuery.trim() || ragSearching}
-                                                className="border border-[#F2EFE9]/16 px-4 py-2 font-mono text-xs text-[#F2EFE9] hover:border-[#D95D24] disabled:opacity-40"
-                                            >
-                                                {ragSearching ? '…' : 'Search'}
-                                            </button>
-                                        </form>
-
-                                        {ragSearched && (
-                                            <div className="space-y-2.5">
-                                                {ragResults.length === 0 ? (
-                                                    <p className="font-mono text-xs text-[#7D756C]">No matching code found.</p>
-                                                ) : (
-                                                    ragResults.map((hit) => (
-                                                        <div key={hit.chunk_id} className="border border-[#F2EFE9]/12 bg-[#060606] p-3">
-                                                            <div className="mb-1.5 font-mono text-[10px] text-[#D95D24]">
-                                                                {hit.rel_path} · L{hit.start_line}–{hit.end_line}
-                                                            </div>
-                                                            <pre className="max-h-28 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] text-[#D6D0C7]">
-                                                                {hit.snippet}
-                                                            </pre>
-                                                        </div>
-                                                    ))
                                                 )}
                                             </div>
-                                        )}
-                                    </>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Minimal Footer for Adding Topics (only on Topics tab) */}
-                    {tab === 'topics' && (
-                        <div className="shrink-0 border-t border-[#F2EFE9]/10 px-6 py-4 sm:px-7">
-                            {isAdding ? (
-                                <form onSubmit={handleAddTopic} className="space-y-3">
-                                    <textarea
-                                        rows={2}
-                                        value={newName}
-                                        onChange={(e) => setNewName(e.target.value)}
-                                        placeholder="Enter one topic or paste multiple lines…"
-                                        className="w-full resize-none border border-[#F2EFE9]/16 bg-[#060606] px-3.5 py-2 text-sm text-[#F2EFE9] outline-none placeholder:text-[#5C564F] focus:border-[#D95D24]"
-                                        autoFocus
-                                    />
-                                    <div className="flex justify-end gap-2 font-mono text-xs">
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setIsAdding(false);
-                                                setNewName('');
-                                            }}
-                                            className="border border-[#F2EFE9]/14 px-3.5 py-1.5 text-[#8E867D] hover:text-[#F2EFE9]"
-                                        >
-                                            Cancel
-                                        </button>
-                                        <button
-                                            type="submit"
-                                            disabled={!newName.trim() || busy}
-                                            className="border border-[#D95D24] bg-[#D95D24] px-4 py-1.5 font-semibold text-[#060606] hover:bg-[#E86B30] disabled:opacity-40"
-                                        >
-                                            Add
-                                        </button>
-                                    </div>
-                                </form>
+                                        );
+                                    })}
+                                </div>
                             ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => setIsAdding(true)}
-                                    className="w-full border border-[#F2EFE9]/12 py-2 font-mono text-xs text-[#A8A096] transition-colors hover:border-[#D95D24] hover:text-[#F2EFE9]"
-                                >
-                                    + Add topic
-                                </button>
+                                <div className="divide-y divide-[#F2EFE9]/10 border border-[#F2EFE9]/12 bg-[#060606]">
+                                    {topics.map(renderTopicRow)}
+                                </div>
                             )}
                         </div>
-                    )}
+                    </div>
+
+                    {/* Minimal Footer for Adding Topics */}
+                    <div className="shrink-0 border-t border-[#F2EFE9]/10 px-6 py-4 sm:px-7">
+                        {isAdding ? (
+                            <form onSubmit={handleAddTopic} className="space-y-3">
+                                <textarea
+                                    rows={2}
+                                    value={newName}
+                                    onChange={(e) => setNewName(e.target.value)}
+                                    placeholder="Enter one topic or paste multiple lines…"
+                                    className="w-full resize-none border border-[#F2EFE9]/16 bg-[#060606] px-3.5 py-2 text-sm text-[#F2EFE9] outline-none placeholder:text-[#5C564F] focus:border-[#D95D24]"
+                                    autoFocus
+                                />
+                                <div className="flex justify-end gap-2 font-mono text-xs">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsAdding(false);
+                                            setNewName('');
+                                        }}
+                                        className="border border-[#F2EFE9]/14 px-3.5 py-1.5 text-[#8E867D] hover:text-[#F2EFE9]"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={!newName.trim() || busy}
+                                        className="border border-[#D95D24] bg-[#D95D24] px-4 py-1.5 font-semibold text-[#060606] hover:bg-[#E86B30] disabled:opacity-40"
+                                    >
+                                        Add
+                                    </button>
+                                </div>
+                            </form>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => setIsAdding(true)}
+                                className="w-full border border-[#F2EFE9]/12 py-2 font-mono text-xs text-[#A8A096] transition-colors hover:border-[#D95D24] hover:text-[#F2EFE9]"
+                            >
+                                + Add topic
+                            </button>
+                        )}
+                    </div>
                 </motion.div>
             </div>
         </div>,

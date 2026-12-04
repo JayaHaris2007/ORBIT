@@ -270,8 +270,6 @@ export default function LiveOverlay({
     onInterrupt,
     onRetry,
     onClose,
-    learningModeActive = false,
-    onOpenLearning,
 }) {
     const brain = useOrbitBrain();
     const brainRef = useRef(brain);
@@ -346,17 +344,6 @@ export default function LiveOverlay({
                         <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
                         {meta.label}
                     </span>
-                    {learningModeActive && (
-                        <button
-                            type="button"
-                            onClick={onOpenLearning}
-                            title="Learning Mode is ON — say 'turn off learning mode' or click to manage"
-                            className="inline-flex items-center gap-1.5 border border-[#D95D24] bg-[#1A0F0A] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#FF944D] hover:bg-[#D95D24] hover:text-[#060606]"
-                        >
-                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
-                            STUDY ON
-                        </button>
-                    )}
                 </div>
 
                 <div className="flex items-center gap-2 font-mono text-[11px]">

@@ -7,8 +7,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import ConfirmationModal from '../components/ConfirmationModal';
 import RoadmapDetail from '../components/learning/RoadmapDetail';
 import SuggestedLinks from '../components/learning/SuggestedLinks';
-import CodeSuggestions from '../components/learning/CodeSuggestions';
-import ObsidianLearningBar from '../components/learning/ObsidianLearningBar';
 
 const CATEGORIES = ['technical', 'academic', 'personal'];
 
@@ -164,8 +162,6 @@ const Learning = () => {
 
     return (
         <div data-spidey-section="learning" className="space-y-6">
-            <ObsidianLearningBar roadmaps={roadmaps} onChanged={loadAll} />
-
             {/* Calm Single-Row Controls: 2 clean tabs + quiet summary + New button */}
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-1 border border-[#F2EFE9]/12 bg-[#060606] p-1 font-mono text-xs">
@@ -253,7 +249,6 @@ const Learning = () => {
                                                 </h3>
                                                 <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[#7D756C]">
                                                     {roadmap.category}
-                                                    {roadmap.folderLink ? ' · folder linked' : ''}
                                                 </p>
                                             </div>
                                             <button
@@ -327,10 +322,6 @@ const Learning = () => {
                         </div>
                     )}
 
-                    <CodeSuggestions
-                        onChanged={loadAll}
-                        hasLinkedFolders={roadmaps.some((r) => Boolean(r.folderLink))}
-                    />
                     <SuggestedLinks onChanged={loadAll} />
                 </div>
             )}

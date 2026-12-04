@@ -306,7 +306,7 @@ def test_dynamic_tool_pruning_cuts_tool_schemas_by_intent():
     assert select_tools_for_prompt("what do you think of elon musk") == []
     assert select_tools_for_prompt("explain binary search in python") == []
 
-    # Live web / trend query -> web_search only (1 tool instead of 41)
+    # Live web / trend query -> web_search only (1 tool instead of 33)
     web_tools = select_tools_for_prompt("check for any resent updates in AI trend")
     assert [t["function"]["name"] for t in web_tools] == ["web_search"]
 
@@ -315,7 +315,21 @@ def test_dynamic_tool_pruning_cuts_tool_schemas_by_intent():
     task_names = {t["function"]["name"] for t in task_tools}
     assert "create_task" in task_names
     assert len(task_names) <= 6
-    assert "sync_obsidian_notes" not in task_names
+    assert "create_learning_roadmap" not in task_names
+    # Removed Obsidian / Code Folder tools must not exist in TOOL_REGISTRY
+    from agent.tools import TOOL_REGISTRY
+
+    for removed_tool in (
+        "link_learning_folder",
+        "sync_learning_folder",
+        "search_learning_code",
+        "start_learning_mode",
+        "stop_learning_mode",
+        "sync_obsidian_notes",
+        "search_obsidian_notes",
+        "add_obsidian_note",
+    ):
+        assert removed_tool not in TOOL_REGISTRY
 
 
 def test_web_search_round_disables_tools_for_fast_synthesis_and_rescues_on_empty(dummy_deps):

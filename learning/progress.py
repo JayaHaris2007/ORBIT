@@ -295,23 +295,6 @@ def roadmap_summaries() -> list[dict[str, Any]]:
             total = counts["total"] or 0
             done = counts["done"] or 0
             next_hint = next_topic_for_roadmap(connection, roadmap["id"])
-            folder_row = connection.execute(
-                "SELECT folder_path, enabled, last_synced_at, last_sync_summary "
-                "FROM learning_folders WHERE roadmap_id = ?",
-                (roadmap["id"],),
-            ).fetchone()
-            folder_info = None
-            if folder_row is not None:
-                try:
-                    sync_sum = json.loads(folder_row["last_sync_summary"] or "{}")
-                except Exception:
-                    sync_sum = {}
-                folder_info = {
-                    "folder_path": folder_row["folder_path"],
-                    "enabled": bool(folder_row["enabled"]),
-                    "last_synced_at": folder_row["last_synced_at"],
-                    "last_sync_summary": sync_sum,
-                }
             summaries.append(
                 {
                     "id": roadmap["id"],
@@ -324,7 +307,6 @@ def roadmap_summaries() -> list[dict[str, Any]]:
                     "in_progress_count": counts["active"] or 0,
                     "completion_percent": round(done * 100 / total) if (total and total > 0) else 0,
                     "next_topic": next_hint,
-                    "folder_link": folder_info,
                 }
             )
     return summaries
@@ -1111,3 +1093,80 @@ def import_learning_path(
         "modules": all_modules,
         "module_count": len(all_modules),
     }
+
+
+_LEARNING_LEVEL_CUE_RE = re.compile(
+    r"(?:c\+\+|c\s*plus\s*plus|\b(?:cpp|dsa|leetcode|roadmap\w*|learn(?:ed|t|ing)?|"
+    r"stud(?:y|ied|ying)|practice\w*|problem\w*|interview\w*|exercise\w*|quiz|"
+    r"topic\w*|syllabus|curriculum|algorithm\w*|plan\w*|next\s+day|tomorrow)\b)",
+    re.IGNORECASE,
+)
+
+
+def build_roadmap_level_context(
+    prompt: str,
+    history: list[dict[str, Any]] | None = None,
+) -> str:
+    """Return grounded COMPLETED vs NOT YET LEARNED roadmap progress from SQLite (no filesystem access)."""
+    if not schema.is_initialized():
+        return ""
+    recent_tail = " ".join(
+        str(m.get("content") or "")[:300]
+        for m in (history or [])[-4:]
+        if m.get("role") in ("user", "assistant")
+    )
+    combined = f"{prompt or ''} {recent_tail}".strip()
+    if not _LEARNING_LEVEL_CUE_RE.search(combined):
+        return ""
+
+    summaries = roadmap_summaries()
+    if not summaries:
+        return ""
+
+    norm_combined = re.sub(r"\bc\s+plus\s+plus\b", "c++", combined.lower())
+    matched = [
+        rm
+        for rm in summaries
+        if rm["name"].lower() in norm_combined
+        or any(
+            tok in norm_combined
+            for tok in re.findall(r"[a-z0-9+#]{2,}", rm["name"].lower())
+            if tok not in {"with", "and", "the", "for", "from", "into"}
+        )
+    ]
+    target_rms = matched[:3] if matched else summaries[:3]
+
+    blocks: list[str] = []
+    with schema.connect() as conn:
+        for rm in target_rms:
+            rows = conn.execute(
+                "SELECT name, status FROM topics WHERE roadmap_id = ? ORDER BY position, id",
+                (int(rm["id"]),),
+            ).fetchall()
+            if not rows:
+                continue
+            completed = [r["name"] for r in rows if r["status"] == "completed"]
+            in_prog = [r["name"] for r in rows if r["status"] in ("learning", "in_progress")]
+            not_learned = [
+                r["name"] for r in rows if r["status"] not in ("completed", "learning", "in_progress")
+            ]
+            rm_lines = [f"Roadmap '{rm['name']}' ({len(completed)}/{len(rows)} completed):"]
+            rm_lines.append(
+                f"  - COMPLETED (user HAS learned ONLY these): {', '.join(completed) if completed else 'none yet'}"
+            )
+            if in_prog:
+                rm_lines.append(f"  - IN PROGRESS: {', '.join(in_prog)}")
+            if not_learned:
+                rm_lines.append(
+                    f"  - NOT YET LEARNED (DO NOT assume user knows these): {', '.join(not_learned[:15])}"
+                )
+            blocks.append("\n".join(rm_lines))
+
+    if not blocks:
+        return ""
+    return (
+        "Grounded learning roadmap progress:\n"
+        + "\n".join(blocks)
+        + "\nSTRICT LEVEL RULE: When giving practice or interview problems based on what the user has learned, "
+        "ONLY use concepts from COMPLETED / IN PROGRESS topics — never require NOT YET LEARNED topics."
+    )

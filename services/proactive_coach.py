@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import logging
 import os
 import random
@@ -146,24 +145,10 @@ def get_proactive_snapshot() -> dict[str, Any]:
 
     learning_topics: list[dict[str, Any]] = []
     learning_overview: dict[str, Any] = {}
-    folder_insights: list[dict[str, Any]] = []
     if a.learning_schema.is_initialized():
         try:
-            from learning import code_rag
-
-            # Keep linked learning folders fresh (incremental hash check is sub-5ms when unchanged)
-            if not os.environ.get("PYTEST_CURRENT_TEST"):
-                with contextlib.suppress(Exception):
-                    code_rag.sync_all_linked_folders(embed=None)
             learning_topics = a.learning_progress.next_topics(limit=5)
             learning_overview = a.learning_progress.overall_progress()
-            for link in code_rag.list_folder_links():
-                if not link.get("enabled", True):
-                    continue
-                try:
-                    folder_insights.append(code_rag.get_roadmap_code_insights(int(link["roadmap_id"])))
-                except Exception:
-                    continue
         except Exception as err:
             a.LOGGER.debug("Proactive snapshot learning lookup skipped: %s", err)
 
@@ -174,7 +159,6 @@ def get_proactive_snapshot() -> dict[str, Any]:
         "all_habits_count": len(all_habits),
         "learning_topics": learning_topics,
         "learning_overview": learning_overview,
-        "folder_insights": folder_insights,
     }
 
 
@@ -565,63 +549,7 @@ def build_proactive_checkin(
         required_terms = [top_topic["name"]]
         facts.append(f"Learning topic: {top_topic['name']} in {roadmap_name} (status: {status})")
 
-        # Pull real code-folder context for this roadmap (or any linked roadmap)
-        folder_insights = snap.get("folder_insights") or []
-        rm_insight = next(
-            (ins for ins in folder_insights if ins.get("roadmap_id") == top_topic.get("roadmap_id")),
-            folder_insights[0] if folder_insights else None,
-        )
-        empty_files = (rm_insight or {}).get("empty_files") or []
-        raw_pending_sugg = (rm_insight or {}).get("pending_suggestions") or []
-        recent_blob = " ".join(recent_msgs).lower()
-        # Do not nag repeatedly about the exact same code-completion suggestion already asked recently
-        pending_code_sugg = [
-            s for s in raw_pending_sugg if str(s.get("topic_name") or "").lower() not in recent_blob
-        ]
-        recent_files = (rm_insight or {}).get("recent_files") or []
-
-        if pending_code_sugg:
-            first_sugg = pending_code_sugg[0]
-            s_topic = first_sugg["topic_name"]
-            s_files = ", ".join(f["rel_path"] for f in (first_sugg.get("evidence_files") or [])[:2])
-            next_after = next(
-                (t["name"] for t in learning_topics if t["name"] != s_topic),
-                None,
-            )
-            required_terms = [s_topic]
-            target_title = s_topic
-            facts.append(
-                f"Detected practiced code for '{s_topic}' in {roadmap_name} ({s_files}); awaiting user confirmation to mark completed."
-                + (f" Next topic after that: {next_after}." if next_after else "")
-            )
-            if next_after:
-                variants = [
-                    f"Hey{name_comma}, I noticed you already coded **{s_topic}** in **{roadmap_name}** ({s_files}) — want me to mark it completed so we can roll into **{next_after}**?",
-                    f"Yo{name_comma}, saw your code in `{s_files}` for **{s_topic}**! Ready to confirm it done and jump into **{next_after}** next?",
-                    f"Quick check-in{name_end} — looks like you've been practicing **{s_topic}** ({s_files}) in **{roadmap_name}**. Should I tick that one off for you?",
-                ]
-            else:
-                variants = [
-                    f"Hey{name_comma}, I noticed you already coded **{s_topic}** in **{roadmap_name}** ({s_files}) — want me to mark it completed for you?",
-                    f"Quick check-in{name_end} — looks like you've been practicing **{s_topic}** ({s_files}) in **{roadmap_name}**. Ready to mark it done?",
-                ]
-        elif empty_files:
-            empty_fname = empty_files[0].split("/")[-1]
-            facts.append(
-                f"User created empty practice file '{empty_fname}' in {roadmap_name} folder and hasn't coded it yet. Next roadmap topic after that is {top_topic['name']}."
-            )
-            if evening_mode or late_night_mode:
-                variants = [
-                    f"Hey{name_comma}, saw `{empty_fname}` sitting empty in your **{roadmap_name}** folder — want to knock out a quick practice before resting, or save **{top_topic['name']}** for tomorrow?",
-                    f"Evening check-in{name_end} — `{empty_fname}` in **{roadmap_name}** is still waiting for some code! Feel like wrapping it up before moving on to **{top_topic['name']}**?",
-                ]
-            else:
-                variants = [
-                    f"Yo{name_comma}, I noticed you started `{empty_fname}` in your **{roadmap_name}** folder but it's still empty — want to knock that out before jumping into **{top_topic['name']}**?",
-                    f"Hey{name_comma}, `{empty_fname}` is waiting in your **{roadmap_name}** folder! Feel like filling it in and then rolling straight into **{top_topic['name']}**?",
-                    f"Quick study poke{name_end} — once you finish up `{empty_fname}`, **{top_topic['name']}** is right up next in **{roadmap_name}**. Want to code it together?",
-                ]
-        elif evening_mode or late_night_mode:
+        if evening_mode or late_night_mode:
             variants = [
                 f"Hey{name_comma}, did you get to spend any time on **{top_topic['name']}** in **{roadmap_name}** today? Let me know if we can mark it done before you rest.",
                 f"Evening check-in{name_end} — how did **{top_topic['name']}** go in **{roadmap_name}** today?",
@@ -631,14 +559,6 @@ def build_proactive_checkin(
                 f"Hey{name_comma}, how's **{top_topic['name']}** in **{roadmap_name}** treating you? Did you wrap it up or still digging into it?",
                 f"Checking in on **{top_topic['name']}** ({roadmap_name}){name_end} — making good headway, or ready to mark it done?",
                 f"Yo{name_comma}, still working through **{top_topic['name']}** in **{roadmap_name}**? Let me know if you got stuck or already nailed it.",
-            ]
-        elif recent_files:
-            latest_f = recent_files[0].split("/")[-1]
-            facts.append(f"Recently practiced file in folder: {latest_f}")
-            variants = [
-                f"Nice work on `{latest_f}` in **{roadmap_name}**{name_end}! Ready to keep the streak going and tackle **{top_topic['name']}** next?",
-                f"Hey{name_comma}, saw you wrapped up `{latest_f}` in **{roadmap_name}** — **{top_topic['name']}** is lined up next whenever you've got a bit of focus.",
-                f"Yo{name_comma}, good momentum after `{latest_f}`! Want to dive into **{top_topic['name']}** in **{roadmap_name}** next?",
             ]
         else:
             variants = [

@@ -226,38 +226,6 @@ def test_proactive_checkin_goes_only_to_discord_when_frontend_is_closed(temp_db)
     assert app.run_scheduled_proactive_checkins("discord", now=daytime) == 0
 
 
-def test_code_suggestion_nudges_respect_frontend_open_state(temp_db):
-    from services.learning_hooks import _notify_new_code_suggestions
-
-    web_chat = app.memory_store.create_chat()
-    discord_chat = app.memory_store.get_or_create_external_chat("discord", "555111222")
-    sync_results = [
-        {
-            "new_suggestions": [
-                {
-                    "topic_id": 42,
-                    "topic_name": "Control Flow",
-                    "roadmap_name": "C++ with DSA",
-                    "files": "while_loop.cpp, if_else.cpp",
-                    "reason": "matched control flow constructs",
-                }
-            ]
-        }
-    ]
-
-    # 1. Frontend open -> frontend ONLY
-    app.mark_frontend_active(client_id="tab-a", chat_id=web_chat["id"])
-    _notify_new_code_suggestions(sync_results)
-    assert len(app.memory_store.list_notifications(web_chat["id"], after_id=0)) == 1
-    assert app.memory_store.list_notifications(discord_chat["id"], after_id=0) == []
-
-    # 2. Frontend closed -> Discord ONLY (no new web notification)
-    app.mark_frontend_inactive("tab-a")
-    _notify_new_code_suggestions(sync_results)
-    assert len(app.memory_store.list_notifications(web_chat["id"], after_id=0)) == 1
-    assert len(app.memory_store.list_notifications(discord_chat["id"], after_id=0)) == 1
-
-
 def test_frontend_presence_api_tracks_multi_tab_open_and_close(temp_db):
     client = TestClient(app.app)
     web_chat = app.memory_store.create_chat()

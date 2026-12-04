@@ -20,71 +20,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from learning import code_rag, progress
+from learning import progress
 from learning import schema as learning_schema
 from memory import LOCAL_TIMEZONE, MemoryStore
 
 DEFAULT_DB_PATH = BASE_DIR / "assistant.db"
 BACKUP_DIR = BASE_DIR / "backups"
 BACKUP_DB_PATH = BACKUP_DIR / "assistant_pre_demo.db"
-DEMO_CODE_FOLDER = BASE_DIR / "scratch" / "demo_code_folder"
-
-
-def _create_sample_code_folder(folder: Path) -> Path:
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "hello_basics.cpp").write_text(
-        "#include <iostream>\n"
-        "using namespace std;\n\n"
-        "int main() {\n"
-        "    int level = 1;\n"
-        '    cout << "ORBIT C++ workspace ready, level " << level << endl;\n'
-        "    return 0;\n"
-        "}\n",
-        encoding="utf-8",
-    )
-    (folder / "while_loop.cpp").write_text(
-        "#include <iostream>\n"
-        "using namespace std;\n\n"
-        "int main() {\n"
-        "    int n = 10, sum = 0, i = 1;\n"
-        "    while (i <= n) {\n"
-        "        if (i % 2 == 0) sum += i;\n"
-        "        i++;\n"
-        "    }\n"
-        '    cout << "Even sum: " << sum << endl;\n'
-        "    return 0;\n"
-        "}\n",
-        encoding="utf-8",
-    )
-    (folder / "binary_search.cpp").write_text(
-        "#include <iostream>\n"
-        "#include <vector>\n"
-        "using namespace std;\n\n"
-        "int binarySearch(const vector<int>& nums, int target) {\n"
-        "    int low = 0, high = (int)nums.size() - 1;\n"
-        "    while (low <= high) {\n"
-        "        int mid = low + (high - low) / 2;\n"
-        "        if (nums[mid] == target) return mid;\n"
-        "        if (nums[mid] < target) low = mid + 1;\n"
-        "        else high = mid - 1;\n"
-        "    }\n"
-        "    return -1;\n"
-        "}\n",
-        encoding="utf-8",
-    )
-    (folder / "useCounter.tsx").write_text(
-        "import { useState, useEffect } from 'react';\n\n"
-        "export function SessionTimer() {\n"
-        "    const [seconds, setSeconds] = useState(0);\n"
-        "    useEffect(() => {\n"
-        "        const id = setInterval(() => setSeconds((s) => s + 1), 1000);\n"
-        "        return () => clearInterval(id);\n"
-        "    }, []);\n"
-        "    return <span>{seconds}s</span>;\n"
-        "}\n",
-        encoding="utf-8",
-    )
-    return folder
 
 
 def backup_database(db_path: Path, backup_path: Path, *, force: bool = False) -> bool:
@@ -112,7 +54,6 @@ def restore_database(db_path: Path, backup_path: Path) -> None:
 
 def seed_demo_database(
     db_path: Path = DEFAULT_DB_PATH,
-    code_folder: Path = DEMO_CODE_FOLDER,
 ) -> dict[str, int]:
     """Populate a clean, visually rich ORBIT showcase database for video recording."""
     store = MemoryStore(db_path)
@@ -121,10 +62,6 @@ def seed_demo_database(
         store.clear_all_data()
         # Also clear learning tables so re-seeding is idempotent
         with learning_schema.connect() as conn:
-            conn.execute("DELETE FROM topic_code_evidence")
-            conn.execute("DELETE FROM learning_code_chunks")
-            conn.execute("DELETE FROM learning_code_files")
-            conn.execute("DELETE FROM learning_folders")
             conn.execute("DELETE FROM learning_activities")
             conn.execute("DELETE FROM task_topic_links")
             conn.execute("DELETE FROM topic_prerequisites")
@@ -199,7 +136,7 @@ def seed_demo_database(
             chat_id=chat["id"],
         )
 
-        # 6. Learning Roadmaps + Linked Local Code Folder (triggers live Code RAG suggestions!)
+        # 6. Learning Roadmaps
         cpp_import = progress.import_learning_path(
             name="C++ with DSA",
             category="technical",
@@ -215,9 +152,7 @@ def seed_demo_database(
             ],
             auto_generate_if_empty=False,
         )
-        cpp_rm = cpp_import["roadmap"]
         cpp_topics = cpp_import["roadmap_detail"]["topics"]
-        # Mark first 2 completed so Control Flow shows a live Code RAG suggestion!
         progress.update_topic(cpp_topics[0]["id"], status="completed")
         progress.update_topic(cpp_topics[1]["id"], status="completed")
 
@@ -236,10 +171,6 @@ def seed_demo_database(
         fs_topics = fs_import["roadmap_detail"]["topics"]
         progress.update_topic(fs_topics[0]["id"], status="completed")
         progress.update_topic(fs_topics[1]["id"], status="learning")
-
-        # Create & sync real demo code folder to C++ roadmap
-        folder = _create_sample_code_folder(code_folder)
-        code_rag.link_folder_to_roadmap(cpp_rm["id"], str(folder), sync_now=True)
 
         return {
             "tasks": len(store.list_tasks(include_completed=True)),
@@ -266,7 +197,6 @@ def main() -> None:
     if args.status:
         print(f"DB path     : {args.db_path} (exists={args.db_path.exists()})")
         print(f"Backup path : {BACKUP_DB_PATH} (exists={BACKUP_DB_PATH.exists()})")
-        print(f"Code folder : {DEMO_CODE_FOLDER} (exists={DEMO_CODE_FOLDER.exists()})")
         return
 
     if args.restore:
@@ -276,9 +206,8 @@ def main() -> None:
     if args.seed:
         if args.db_path == DEFAULT_DB_PATH:
             backup_database(args.db_path, BACKUP_DB_PATH, force=args.force_backup)
-        summary = seed_demo_database(args.db_path, DEMO_CODE_FOLDER)
+        summary = seed_demo_database(args.db_path)
         print(f"[ok] Seeded ORBIT demo workspace: {summary}")
-        print(f"[ok] Sample practice folder linked: {DEMO_CODE_FOLDER}")
         print(
             "[tip] When done recording, restore your real data with: python scripts/seed_demo_data.py --restore"
         )

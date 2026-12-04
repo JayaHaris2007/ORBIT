@@ -29,7 +29,7 @@ By keeping all of this context in one private local database (`assistant.db`), O
 | **Sentence-Streamed Live Voice (`/ws/voice`)** | LLM tokens now stream into an incremental sentence buffer while a concurrent worker synthesizes **Sentence 1** via Phonon CPU TTS as **Sentence 2** is still generating — cutting time-to-first-audio by **~40–60%**, paired with live streaming `reply_partial` captions. |
 | **Unified Turn Orchestrator** | Web Chat, SSE streaming, `/ws` Live Agent, and `/ws/voice` all run through one shared 4-stage pipeline (`services/turn_orchestrator.py`): confirmation gate → 0 ms deterministic router → context & short follow-up resolution → native tool loop. |
 | **Zero-Churn SQLite WAL & HTTP Pooling** | `memory.py` and `learning/schema.py` reuse thread-local persistent SQLite WAL connections (instead of reopening + re-running PRAGMAs per query), and `agent/loop.py` reuses a shared `aiohttp.ClientSession` across streaming rounds. |
-| **Instant Delta Code RAG + Multi-Language Rules** | `learning/code_rag.py` skips unchanged files with zero disk reads via `mtime + size` checks and detects concepts/symbols across **C++, C, Python, Java, React Hooks/JSX, TypeScript Interfaces, Async/Promises, REST APIs, SQL, Rust Ownership, and Go**. |
+| **LLM Syllabus Organizer & Module Grouping** | `learning/organizer.py` automatically parses pasted multi-line syllabi (numbered outlines, sections, sub-topics) into clean roadmaps grouped into collapsible modules in the Learning UI. |
 | **Modular Workspace, Top Navbar & Auto-Paused ASCII Physics** | `SpideyWorkspace.jsx` includes a full-section `TopNavbar` (`Chat`, `Tasks`, `Habits`, `Reminders`, `Learning`, `Analytics`, `Settings`) + dedicated `MuteButton` (speaker & mic mute) alongside memoized `ConversationStream`, `ComposerBar`, and `ChatHistoryDrawer`; `SpideyAsciiCanvas.jsx` auto-pauses behind `LiveOverlay` or off-screen. |
 | **98.8% Smaller Icon Bundle (`-580 KB`)** | Replaced wildcard icon barrel imports with explicit tree-shaken imports and lazy-loaded modals/overlays, shrinking `icons-vendor.js` from **586.79 KB** down to **8.61 KB** (`3.47 KB` gzip). |
 | **Universal Multi-Model Ollama Support** | Works with **every chat/coder/reasoning model in Ollama** (`qwen3.5`, `llama3.2`, `gemma3`, `deepseek-r1`, `mistral`, `phi4`, `qwen2.5-coder`, custom GGUFs). Models without native `tools` or `think` automatically adapt on the fly with live workspace context injection, and you can hot-swap or pull any model directly from **Settings (`/settings`)** or the Control Center GUI with zero server restart. |
@@ -55,7 +55,7 @@ By keeping all of this context in one private local database (`assistant.db`), O
      ├── 4. Concurrent Streaming Voice Pipeline (voice/router.py, stt.py, text_clean.py, tts.py)
      │      16kHz PCM WS -> 500ms Pre-roll VAD -> STT -> Sentence-Streamed Phonon TTS
      └── 5. Local Data & Background Jobs (assistant.db + APScheduler)
-            Thread-local SQLite WAL, FTS5 Code RAG, Hybrid Memory & Proactive Coach
+            Thread-local SQLite WAL, Hybrid Memory & Proactive Coach
 ```
 
 ### 1. Hybrid AI Brain & Native Tool Calling
@@ -69,9 +69,9 @@ By keeping all of this context in one private local database (`assistant.db`), O
   2. `voice/router.py` maintains a 500 ms rolling pre-roll buffer and energy VAD with echo gating.
   3. Transcribed speech (`voice/stt.py`) streams through the unified brain into an incremental sentence splitter, cleaning code/file extensions (`while_loop.cpp` → *"while loop"*) via `voice/text_clean.py` and synthesizing each sentence concurrently with **Gradium Phonon CPU neural TTS** (`voice/phonon_engine.py`, with Windows SAPI fallback).
 
-### 3. Adaptive Learning Roadmaps & Local Code-Folder Tracking (Hybrid Code RAG)
-- **What it does:** Tracks study roadmaps with prerequisite trees, detects topics you've practiced in your local folders, indexes chunks into SQLite FTS5 for snippet search, and suggests ready-to-learn topics.
-- **How it works:** `learning/code_rag.py` performs fast `mtime + size` delta scans on linked folders, verifies substantive non-boilerplate logic across C++/Python/Java/React/TypeScript/SQL/Rust/Go, auto-starts practiced topics, and uses a Suggest & Confirm workflow before marking topics completed.
+### 3. Adaptive Learning Roadmaps & Syllabus Organizer
+- **What it does:** Tracks study roadmaps with module grouping, prerequisite trees, task-topic linking, progress stats, and smart "Up Next" recommendations.
+- **How it works:** `learning/organizer.py` structures pasted syllabi via LLM + structured parser into modules and topics, while `learning/progress.py` and `learning/classifier.py` track completion, unlock dependent topics, and suggest links to tasks.
 
 ### 4. Tasks, Daily Habits, Streaks & Gamification
 - **What it does:** Tracks prioritized to-dos with due dates alongside daily recurring habits, 7-day ASCII streak strips, and XP levels.
@@ -298,7 +298,7 @@ DISCORD_VOICE_SILENCE_SECONDS=0.95
 |--------------------|--------|
 | `/tasks` | Manage prioritized tasks & due dates |
 | `/habits` | Track daily habits, streaks, and XP |
-| `/learning` | Open learning roadmaps & linked local code folders |
+| `/learning` | Open learning roadmaps & topic progress |
 | `/reminders` | Manage scheduled reminders & saved memories |
 | `/analytics` | View productivity stats, streaks, and roadmap progress |
 | `/settings` | Configure profile, OpenRouter free models API key, notifications, or database reset |
